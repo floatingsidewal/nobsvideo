@@ -29,8 +29,26 @@ fn main() {
         }
     }
     if let Err(e) = app::run(args.first().map(PathBuf::from)) {
-        eprintln!("{e}");
+        // A GUI exe has no console, so say it where it can be seen.
+        show_error(&format!(
+            "NoBSVideo could not open its window ({e}).\n\nIt needs OpenGL 3, which comes with the graphics driver."
+        ));
     }
+}
+
+#[cfg(windows)]
+fn show_error(msg: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+    let text: Vec<u16> = msg.encode_utf16().chain([0]).collect();
+    let title: Vec<u16> = "NoBSVideo".encode_utf16().chain([0]).collect();
+    unsafe {
+        MessageBoxW(None, windows::core::PCWSTR(text.as_ptr()), windows::core::PCWSTR(title.as_ptr()), MB_OK | MB_ICONERROR);
+    }
+}
+
+#[cfg(not(windows))]
+fn show_error(msg: &str) {
+    eprintln!("{msg}");
 }
 
 fn cli(args: &[String]) -> i32 {

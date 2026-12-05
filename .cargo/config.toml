@@ -1,0 +1,4 @@
+# Link the C runtime statically so nbv.exe runs on a clean Windows without the
+# VC++ redistributable. libmpv is built with MinGW and has its own runtime.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

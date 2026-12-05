@@ -130,7 +130,7 @@ fn load() -> std::result::Result<Api, String> {
             libloading::Library::new(lib_name())
         }
     }
-    .map_err(|e| format!("{} could not be loaded ({e}). It belongs next to nbv.", lib_name()))?;
+    .map_err(|e| load_error(&local, &e))?;
     macro_rules! sym {
         ($name:literal) => {
             *unsafe { lib.get(concat!($name, "\0").as_bytes()) }.map_err(|e| format!("{}: {e}", $name))?
@@ -156,6 +156,22 @@ fn load() -> std::result::Result<Api, String> {
         render_free: sym!("mpv_render_context_free"),
         _lib: lib,
     })
+}
+
+/// Says why libmpv would not load, in words a person can act on.
+fn load_error(local: &std::path::Path, e: &libloading::Error) -> String {
+    #[cfg(windows)]
+    if !local.exists() {
+        return format!("{} is missing. It belongs next to nbv.exe; reinstall NoBSVideo.", lib_name());
+    }
+    #[cfg(not(windows))]
+    let _ = local;
+    #[cfg(windows)]
+    if unsafe { libloading::Library::new("vulkan-1.dll") }.is_err() {
+        return "This PC has no Vulkan runtime (vulkan-1.dll), which the video engine needs. \n                Installing or updating the graphics driver adds it."
+            .into();
+    }
+    format!("{} could not be loaded ({e}).", lib_name())
 }
 
 fn api() -> Result<&'static Api> {
