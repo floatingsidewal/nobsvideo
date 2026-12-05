@@ -38,14 +38,7 @@ fn cli(args: &[String]) -> i32 {
         "--convert" if args.len() >= 3 => export::cli(&args[1], &args[2..]),
         "--register" => report(register::register()),
         "--unregister" => report(register::unregister()),
-        "--sample" if args.len() == 2 => report(export::sample(&PathBuf::from(&args[1]), 8).map(|_| args[1].clone())),
-        "--write-icon" if args.len() == 2 => match std::fs::write(&args[1], appicon::ico()) {
-            Ok(()) => 0,
-            Err(e) => {
-                eprintln!("{e}");
-                1
-            }
-        },
+        "--sample" if args.len() >= 2 => report(export::sample(&PathBuf::from(&args[1]), args.get(2).map(String::as_str), 8).map(|_| args[1].clone())),
         #[cfg(windows)]
         "--preview-test" if args.len() == 3 => report(preview::self_test(&args[1], &args[2]).map(|_| args[2].clone())),
         "--version" => {

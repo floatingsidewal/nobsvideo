@@ -22,22 +22,25 @@ const SURF2: Color32 = Color32::from_rgb(43, 46, 57);
 const LINE: Color32 = Color32::from_rgb(46, 49, 60);
 const TEXT: Color32 = Color32::from_rgb(234, 235, 241);
 const DIM: Color32 = Color32::from_rgb(146, 150, 165);
-const ACCENT: Color32 = Color32::from_rgb(139, 124, 255);
-const ACCENT2: Color32 = Color32::from_rgb(72, 210, 190);
+// No BS Video red (assets/brand/BRAND.md).
+const ACCENT: Color32 = Color32::from_rgb(242, 84, 91);
+const ACCENT_HOVER: Color32 = Color32::from_rgb(246, 118, 124);
+const ACCENT2: Color32 = Color32::from_rgb(247, 154, 158);
 const DANGER: Color32 = Color32::from_rgb(255, 110, 110);
 
 const SPEEDS: [f64; 7] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 const HIDE_AFTER: f64 = 2.5;
 
 pub fn run(path: Option<PathBuf>) -> eframe::Result<()> {
-    let icon = appicon::render(64);
+    let icon = appicon::small();
+    let (iw, ih) = icon.dimensions();
     let opts = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: egui::ViewportBuilder::default()
             .with_title("NoBSVideo")
             .with_inner_size([1280.0, 780.0])
             .with_min_inner_size([640.0, 400.0])
-            .with_icon(Arc::new(egui::IconData { rgba: icon.into_raw(), width: 64, height: 64 }))
+            .with_icon(Arc::new(egui::IconData { rgba: icon.into_raw(), width: iw, height: ih }))
             .with_drag_and_drop(true),
         ..Default::default()
     };
@@ -177,6 +180,7 @@ pub struct App {
     job: Option<Job>,
     toasts: Vec<Toast>,
     logo: TextureHandle,
+    mark: TextureHandle,
 }
 
 fn setup_style(ctx: &egui::Context) {
@@ -323,7 +327,7 @@ fn primary_button(ui: &mut egui::Ui, label: &str) -> Response {
     let galley = ui.painter().layout_no_wrap(label.to_string(), bold(14.0), Color32::WHITE);
     let size = vec2(galley.size().x + 32.0, 38.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let base = if resp.hovered() { Color32::from_rgb(156, 143, 255) } else { ACCENT };
+    let base = if resp.hovered() { ACCENT_HOVER } else { ACCENT };
     ui.painter().rect_filled(rect, CornerRadius::same(10), base);
     ui.painter().galley_with_override_text_color(rect.center() - galley.size() / 2.0, galley, Color32::WHITE);
     resp
@@ -340,12 +344,12 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>, path: Option<PathBuf>) -> Self {
         let ctx = cc.egui_ctx.clone();
         setup_style(&ctx);
-        let logo_img = appicon::render(64);
-        let logo = ctx.load_texture(
-            "logo",
-            egui::ColorImage::from_rgba_unmultiplied([64, 64], logo_img.as_raw()),
-            TextureOptions::LINEAR,
-        );
+        let tex = |name: &str, img: image::RgbaImage| {
+            let size = [img.width() as usize, img.height() as usize];
+            ctx.load_texture(name, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), TextureOptions::LINEAR)
+        };
+        let logo = tex("logo", appicon::small());
+        let mark = tex("mark", appicon::large());
         let mut app = App {
             ctx: ctx.clone(),
             mpv: None,
@@ -365,6 +369,7 @@ impl App {
             job: None,
             toasts: Vec::new(),
             logo,
+            mark,
         };
         match Self::start_player(cc) {
             Ok((m, r)) => {
@@ -895,6 +900,8 @@ impl App {
         }
         if self.path.is_none() {
             let c = rect.center();
+            let mr = Rect::from_center_size(c - vec2(0.0, 130.0), vec2(132.0, 132.0));
+            p.image(self.mark.id(), mr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             p.text(c - vec2(0.0, 40.0), Align2::CENTER_CENTER, "Drop a video here", bold(22.0), TEXT);
             p.text(c - vec2(0.0, 12.0), Align2::CENTER_CENTER, "or", FontId::proportional(14.0), DIM);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(c + vec2(0.0, 26.0), vec2(160.0, 40.0))).layout(Layout::top_down(Align::Center)));
@@ -1051,6 +1058,7 @@ impl App {
                         }
                     }
                     "export" => self.export(Export::Gif),
+                    "export-webm" => self.export(Export::WebM),
                     _ => {}
                 }
             }
@@ -1133,8 +1141,13 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, gl: Option<&glow::Context>) {
-        if let Some(j) = &self.job {
+        // Cancel an export in progress and let it delete its partial file.
+        if let Some(j) = self.job.take() {
             j.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while j.result.lock().unwrap().is_none() && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
         }
         let mut s = self.surface.lock().unwrap();
         if let Some(gl) = gl {

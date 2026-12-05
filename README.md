@@ -1,3 +1,5 @@
+![NoBSVideo: Double-click a video. It plays. That's it.](assets/brand/nobs-video-banner.png)
+
 # NoBSVideo
 
 **Double-click a video. It plays. That's it.**
@@ -25,6 +27,17 @@ what I need. If you want the same thing, you're welcome to it.
   video to the Recycle Bin.
 
 That's the whole list. Clip editing comes later, and it will stay simple.
+
+## Screenshots
+
+![Playing a video, with the seek bar, volume, speed, repeat and the one-click export buttons](docs/screenshots/playback.png)
+
+| | |
+|---|---|
+| ![Nothing open yet: drop a video or click Open](docs/screenshots/start.png) | ![Exporting a WebM copy, with progress and a cancel button](docs/screenshots/exporting.png) |
+| Nothing open yet | One click exports a copy |
+| ![The saved copy, with Show in folder](docs/screenshots/saved.png) | ![File info: container, codecs, resolution, frame rate, audio](docs/screenshots/info.png) |
+| Saved next to the original | File info (I) |
 
 ## What it doesn't do
 
@@ -103,4 +116,6 @@ My code is MIT. The bundled libmpv is GPL, so the download as a whole is
 distributed under the GPL. Details are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 Part of the No BS family, with
-[NoBSPhotos](https://github.com/floatingsidewal/nobsphotos).
+[NoBSPhotos](https://github.com/floatingsidewal/nobsphotos) and
+[NoBSSounds](https://github.com/floatingsidewal/nobssounds).
+Same idea, same mark: each one does its job and nothing else.

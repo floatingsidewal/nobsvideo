@@ -9,7 +9,7 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.105"
 eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"] }
-image = { version = "0.25.10", default-features = false, features = ["png", "ico"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 libloading = "0.8.9"
 rfd = "0.18.0"
 trash = "5.4.0"

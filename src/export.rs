@@ -129,8 +129,11 @@ pub fn cli(fmt: &str, inputs: &[String]) -> i32 {
 
 /// `nbv --sample <out.mp4>`: writes a short test video (color bars with a
 /// moving clock and a tone). Used by tests and to check the encoders.
-pub fn sample(out: &Path, secs: u32) -> Result<()> {
-    let src = format!("av://lavfi:testsrc2=duration={secs}:size=1280x720:rate=30");
+pub fn sample(out: &Path, lavfi: Option<&str>, secs: u32) -> Result<()> {
+    let src = match lavfi {
+        Some(l) => format!("av://lavfi:{l}"),
+        None => format!("av://lavfi:testsrc2=duration={secs}:size=1280x720:rate=30"),
+    };
     let audio = format!("av://lavfi:sine=frequency=440:duration={secs}");
     let fmt = Export::parse(&out.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_string()).unwrap_or(Export::Mp4);
     encode(&src, out, fmt, &[("audio-files", &audio)], &AtomicU32::new(0), &AtomicBool::new(false))
@@ -147,7 +150,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("nbv-enc-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let src = d.join("sample.mp4");
-        sample(&src, 3).expect("sample");
+        sample(&src, None, 3).expect("sample");
         for f in Export::ALL {
             let job = start(&src, f, || {});
             let r = loop {
