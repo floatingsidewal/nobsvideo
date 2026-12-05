@@ -1,0 +1,50 @@
+[package]
+name = "nobsvideo"
+version = "0.1.0"
+description = "A video player that opens fast and gets out of the way"
+license = "MIT"
+repository = "https://github.com/floatingsidewal/nobsvideo"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "clipboard", "x11", "wayland"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "ico"] }
+libloading = "0.8.9"
+rfd = "0.18.0"
+trash = "5.4.0"
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-core = "0.62.2"
+winreg = "0.56.0"
+
+[[bin]]
+name = "nbv"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[build-dependencies]
+winresource = "0.1.34"
