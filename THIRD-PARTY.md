@@ -5,7 +5,9 @@ NoBSVideo's own code is MIT-licensed (see [LICENSE](LICENSE)).
 The Windows download also ships **libmpv-2.dll**, which does the actual video
 work. It is the [mpv](https://mpv.io) player library with FFmpeg and other
 codec libraries built in, compiled by
-[shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake).
+[shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake)
+(its x86_64 build for x64, and the aarch64 build from the same release for
+ARM64).
 That build includes GPL components, so libmpv-2.dll is licensed under the GPL,
 and the download as a whole is distributed under the GPL's terms.
 

@@ -58,9 +58,15 @@ Register locally** in the app (or run `nbv --register`), then click **Set
 default** in the Settings page that opens. Windows doesn't let apps make
 themselves the default, which is fine by me. **Unregister** undoes all of it.
 
-Or download `NoBSVideo-<version>-windows-x64.zip` from
+winget picks the right build for your PC: x64 (Intel and AMD) or ARM64
+(Snapdragon and other Windows on ARM machines).
+
+Or download the zip for your PC from
 [Releases](https://github.com/floatingsidewal/nobsvideo/releases), unzip it
-anywhere and run `nbv.exe`.
+anywhere and run `nbv.exe`:
+
+- `NoBSVideo-<version>-windows-x64.zip` for Intel and AMD PCs
+- `NoBSVideo-<version>-windows-arm64.zip` for Windows on ARM
 
 macOS and Linux will come later. The code is cross-platform, but only Windows
 is built and tested today.
@@ -93,7 +99,8 @@ nbv --register | --unregister
 
 ## About the size
 
-The app itself is about 7 MB. The download is about 50 MB because it includes
+The app itself is about 7 MB. The download is about 50 MB (a little less on
+ARM64) because it includes
 libmpv, the open source mpv engine with FFmpeg built in. That's the part that
 plays every format without asking you to install codec packs. It sits next to
 `nbv.exe` and does nothing until you open a video.
@@ -103,8 +110,9 @@ plays every format without asking you to install codec packs. It sits next to
 Needs Rust (MSVC toolchain) and the VS 2022 C++ Build Tools.
 
 ```
-pwsh ./build.ps1          # dist\NoBSVideo-<version>-windows-x64.zip
-pwsh ./build.ps1 -Test    # also runs the tests, including real encodes
+pwsh ./build.ps1              # dist\NoBSVideo-<version>-windows-<arch>.zip for this PC
+pwsh ./build.ps1 -Test        # also runs the tests, including real encodes
+pwsh ./build.ps1 -Arch arm64  # Windows on ARM (from x64, needs the VS ARM64 build tools)
 ```
 
 The build downloads a pinned libmpv (see [fetch-mpv.ps1](fetch-mpv.ps1)).

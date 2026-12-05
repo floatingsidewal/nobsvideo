@@ -40,19 +40,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # Each architecture builds and tests natively, so the real-encode and
+  # preview-handler tests run on ARM64 too.
   windows:
     needs: version
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - shell: pwsh
-        run: ./build.ps1 -Test
+        run: ./build.ps1 -Arch ${{ matrix.arch }} -Test
+      # Runners have no GPU and may have no usable desktop for the embedded
+      # player, so this records what the preview looks like but doesn't block.
+      - name: Preview handler smoke test
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $n = "dist/${{ matrix.arch }}/nbv/nbv.exe"
+          & $n --sample "$env:RUNNER_TEMP/clip.flv" | Out-Host
+          & $n --preview-test "$env:RUNNER_TEMP/clip.flv" "$env:RUNNER_TEMP/preview.png" | Out-Host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-${{ matrix.arch }}
+          path: ${{ runner.temp }}/preview.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
-          path: dist/NoBSVideo-*-windows-x64.zip
+          name: windows-${{ matrix.arch }}
+          path: dist/NoBSVideo-*-windows-${{ matrix.arch }}.zip
 
   release:
     needs: [version, windows]
@@ -61,6 +86,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: windows-*
           path: dist
           merge-multiple: true
       - run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
@@ -85,7 +111,7 @@ jobs:
         with:
           identifier: floatingsidewal.NoBSVideo
           version: ${{ needs.version.outputs.version }}
-          installers-regex: 'windows-x64\.zip$'
+          installers-regex: 'windows-(x64|arm64)\.zip$'
           token: ${{ secrets.WINGET_TOKEN }}
       - if: env.WINGET_TOKEN == ''
         run: echo "WINGET_TOKEN is not set; submit the winget update by hand (RELEASING.md)."
