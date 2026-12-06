@@ -17,6 +17,8 @@ what I need. If you want the same thing, you're welcome to it.
 - **Plays almost anything**: MP4, MKV, WebM, MOV, AVI, WMV, FLV, MPEG, TS/M2TS,
   OGV, 3GP and more, with hardware decoding where your GPU supports it.
 - **Opens straight into playback.** No home screen, no library, no splash.
+- **Works without a graphics card**, in VMs, Windows Sandbox and Remote Desktop:
+  it falls back to drawing with the CPU. Slower, but it plays.
 - **One-click export**: MP4, WEBM, GIF or MP3, or save the current frame as PNG.
   The copy goes next to the original. Nothing is ever overwritten, and there is
   no "are you sure?".
@@ -99,7 +101,7 @@ nbv --register | --unregister
 
 ## About the size
 
-The app itself is about 7 MB. The download is about 50 MB (a little less on
+The app itself is about 12 MB. The download is about 52 MB (a little less on
 ARM64) because it includes
 libmpv, the open source mpv engine with FFmpeg built in. That's the part that
 plays every format without asking you to install codec packs. It sits next to

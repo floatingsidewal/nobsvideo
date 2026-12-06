@@ -27,6 +27,10 @@ const RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 const RENDER_PARAM_OPENGL_FBO: c_int = 3;
 const RENDER_PARAM_FLIP_Y: c_int = 4;
 const RENDER_PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
+const RENDER_PARAM_SW_SIZE: c_int = 17;
+const RENDER_PARAM_SW_FORMAT: c_int = 18;
+const RENDER_PARAM_SW_STRIDE: c_int = 19;
+const RENDER_PARAM_SW_POINTER: c_int = 20;
 
 #[repr(C)]
 pub struct RawEvent {
@@ -123,14 +127,25 @@ pub fn lib_name() -> &'static str {
 
 fn load() -> std::result::Result<Api, String> {
     let local = exe_dir().join(lib_name());
-    let lib = unsafe {
+    let open = || unsafe {
         if local.exists() {
             libloading::Library::new(&local)
         } else {
             libloading::Library::new(lib_name())
         }
-    }
-    .map_err(|e| load_error(&local, &e))?;
+    };
+    let lib = match open() {
+        Ok(lib) => lib,
+        // libmpv imports vulkan-1.dll, which comes with GPU drivers, not with
+        // Windows. When it is missing, load the copy shipped in vulkan\ by full
+        // path (a driver's own copy always wins), then try again.
+        Err(e) if preload_bundled_runtime() => {
+            let lib = open().map_err(|_| load_error(&local, &e))?;
+            USED_BUNDLED_RUNTIME.store(true, std::sync::atomic::Ordering::Relaxed);
+            lib
+        }
+        Err(e) => return Err(load_error(&local, &e)),
+    };
     macro_rules! sym {
         ($name:literal) => {
             *unsafe { lib.get(concat!($name, "\0").as_bytes()) }.map_err(|e| format!("{}: {e}", $name))?
@@ -156,6 +171,30 @@ fn load() -> std::result::Result<Api, String> {
         render_free: sym!("mpv_render_context_free"),
         _lib: lib,
     })
+}
+
+/// Loads every DLL in the `vulkan` folder next to nbv.exe and keeps it loaded,
+/// so libmpv's import of it resolves. True if anything was loaded.
+static USED_BUNDLED_RUNTIME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether libmpv only loaded thanks to the Vulkan loader shipped in vulkan\.
+pub fn used_bundled_runtime() -> bool {
+    USED_BUNDLED_RUNTIME.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn preload_bundled_runtime() -> bool {
+    let Ok(dir) = std::fs::read_dir(exe_dir().join("vulkan")) else { return false };
+    let mut any = false;
+    for f in dir.flatten() {
+        let p = f.path();
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")) {
+            if let Ok(lib) = unsafe { libloading::Library::new(&p) } {
+                std::mem::forget(lib); // for the life of the process
+                any = true;
+            }
+        }
+    }
+    any
 }
 
 /// Says why libmpv would not load, in words a person can act on.
@@ -433,6 +472,69 @@ pub fn fmt_time(t: f64) -> String {
     let (h, m, s) = (t / 3600, (t / 60) % 60, t % 60);
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
+
+/// Draws mpv's video into memory with the CPU, for PCs with no usable GPU
+/// (VMs, Remote Desktop, Windows Sandbox). Slow, but it always works.
+pub struct SwRenderer {
+    ctx: RenderCtx,
+}
+
+impl SwRenderer {
+    pub fn new(mpv: &Mpv) -> Result<SwRenderer> {
+        let a = api()?;
+        let api_type = cstr("sw");
+        let mut params = [
+            RenderParam { kind: RENDER_PARAM_API_TYPE, data: api_type.as_ptr() as *mut c_void },
+            RenderParam { kind: RENDER_PARAM_INVALID, data: std::ptr::null_mut() },
+        ];
+        let mut ctx: RenderCtx = std::ptr::null_mut();
+        check(unsafe { (a.render_create)(&mut ctx, mpv.h, params.as_mut_ptr()) }, "video output")
+            .context("software video output")?;
+        Ok(SwRenderer { ctx })
+    }
+
+    /// Calls `f` (from mpv's threads) when a new frame wants drawing.
+    pub fn on_update(&self, f: Box<dyn Fn() + Send + Sync>) {
+        let Ok(a) = api() else { return };
+        let data = Box::into_raw(Box::new(f)) as *mut c_void;
+        unsafe { (a.render_set_update_callback)(self.ctx, Some(trampoline), data) };
+    }
+
+    /// Lets mpv do pending work; true when a new frame is ready.
+    pub fn update(&self) -> bool {
+        api().map(|a| unsafe { (a.render_update)(self.ctx) } & 1 != 0).unwrap_or(false)
+    }
+
+    /// Draw the current frame as RGBA (alpha left at 255) into `buf`, `w`×`h`.
+    pub fn render(&self, buf: &mut [u8], w: usize, h: usize) {
+        let Ok(a) = api() else { return };
+        assert!(buf.len() >= w * h * 4);
+        let mut size: [c_int; 2] = [w as c_int, h as c_int];
+        let format = cstr("rgb0");
+        let mut stride: usize = w * 4;
+        let mut block: c_int = 0;
+        let mut params = [
+            RenderParam { kind: RENDER_PARAM_SW_SIZE, data: size.as_mut_ptr() as *mut c_void },
+            RenderParam { kind: RENDER_PARAM_SW_FORMAT, data: format.as_ptr() as *mut c_void },
+            RenderParam { kind: RENDER_PARAM_SW_STRIDE, data: &mut stride as *mut _ as *mut c_void },
+            RenderParam { kind: RENDER_PARAM_SW_POINTER, data: buf.as_mut_ptr() as *mut c_void },
+            RenderParam { kind: RENDER_PARAM_BLOCK_FOR_TARGET_TIME, data: &mut block as *mut _ as *mut c_void },
+            RenderParam { kind: RENDER_PARAM_INVALID, data: std::ptr::null_mut() },
+        ];
+        unsafe { (a.render_render)(self.ctx, params.as_mut_ptr()) };
+    }
+}
+
+unsafe impl Send for SwRenderer {}
+
+impl Drop for SwRenderer {
+    fn drop(&mut self) {
+        if let Ok(a) = api() {
+            unsafe { (a.render_free)(self.ctx) };
+        }
+    }
+}
+
 
 #[cfg(test)]
 mod tests {

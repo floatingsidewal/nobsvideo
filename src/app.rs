@@ -4,7 +4,7 @@
 use crate::export::{self, Job};
 use crate::formats::{self, Export};
 use crate::icons::{self, Icon};
-use crate::mpv::{self, Event, GlRenderer, Mpv};
+use crate::mpv::{self, Event, GlRenderer, Mpv, SwRenderer};
 use crate::{appicon, register};
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Key, Layout, Margin, Rect,
@@ -34,8 +34,9 @@ const HIDE_AFTER: f64 = 2.5;
 pub fn run(path: Option<PathBuf>) -> eframe::Result<()> {
     let icon = appicon::small();
     let (iw, ih) = icon.dimensions();
+    let renderer = if crate::gpu::use_opengl() { eframe::Renderer::Glow } else { eframe::Renderer::Wgpu };
     let opts = eframe::NativeOptions {
-        renderer: eframe::Renderer::Glow,
+        renderer,
         viewport: egui::ViewportBuilder::default()
             .with_title("NoBSVideo")
             .with_inner_size([1280.0, 780.0])
@@ -48,6 +49,55 @@ pub fn run(path: Option<PathBuf>) -> eframe::Result<()> {
 }
 
 // ---------------------------------------------------------------- video surface
+
+enum Renderer {
+    Gl(GlRenderer),
+    Sw(SwRenderer),
+}
+
+/// The no-GPU side: mpv draws each frame with the CPU into `buf`, which goes
+/// up to egui as an ordinary texture. Works with any egui renderer.
+struct Soft {
+    renderer: SwRenderer,
+    buf: Vec<u8>,
+    size: [usize; 2],
+    tex: Option<TextureHandle>,
+    fresh: bool,
+    /// Frames mpv has drawn into `buf`.
+    frames: u64,
+}
+
+/// Software rendering past this many pixels costs more than it shows.
+const SOFT_MAX_PIXELS: f32 = 1920.0 * 1080.0;
+
+impl Soft {
+    fn paint(&mut self, ctx: &egui::Context, painter: &egui::Painter, rect: Rect) {
+        let px = rect.size() * ctx.pixels_per_point();
+        let scale = (SOFT_MAX_PIXELS / (px.x * px.y).max(1.0)).sqrt().min(1.0);
+        // A width in multiples of 16 keeps each row 64-byte aligned for mpv.
+        let w = ((px.x * scale) as usize / 16 * 16).max(16);
+        let h = ((px.y * scale) as usize).max(16);
+        let resized = self.size != [w, h];
+        if self.renderer.update() || resized || self.fresh {
+            self.fresh = false;
+            self.size = [w, h];
+            self.buf.resize(w * h * 4, 0);
+            self.renderer.render(&mut self.buf, w, h);
+            self.frames += 1;
+            for a in self.buf.iter_mut().skip(3).step_by(4) {
+                *a = 255;
+            }
+            let img = egui::ColorImage::from_rgba_premultiplied([w, h], &self.buf);
+            match &mut self.tex {
+                Some(t) => t.set(img, TextureOptions::LINEAR),
+                None => self.tex = Some(ctx.load_texture("video", img, TextureOptions::LINEAR)),
+            }
+        }
+        if let Some(t) = &self.tex {
+            painter.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+    }
+}
 
 /// The GL side: mpv draws into our framebuffer, which is then copied into the
 /// spot egui reserved for the video. Lives on the GL thread only.
@@ -165,6 +215,8 @@ pub struct App {
     ctx: egui::Context,
     mpv: Option<Arc<Mpv>>,
     surface: Arc<Mutex<Surface>>,
+    /// Set instead of `surface` when there is no OpenGL: mpv draws with the CPU.
+    soft: Option<Soft>,
     fatal: Option<String>,
     path: Option<PathBuf>,
     folder: Vec<PathBuf>,
@@ -354,6 +406,7 @@ impl App {
             ctx: ctx.clone(),
             mpv: None,
             surface: Arc::default(),
+            soft: None,
             fatal: None,
             path: None,
             folder: Vec::new(),
@@ -376,8 +429,16 @@ impl App {
                 let c = ctx.clone();
                 m.on_wakeup(Box::new(move || c.request_repaint()));
                 let c = ctx.clone();
-                r.on_update(Box::new(move || c.request_repaint()));
-                app.surface.lock().unwrap().renderer = Some(r);
+                match r {
+                    Renderer::Gl(r) => {
+                        r.on_update(Box::new(move || c.request_repaint()));
+                        app.surface.lock().unwrap().renderer = Some(r);
+                    }
+                    Renderer::Sw(r) => {
+                        r.on_update(Box::new(move || c.request_repaint()));
+                        app.soft = Some(Soft { renderer: r, buf: Vec::new(), size: [0, 0], tex: None, fresh: true, frames: 0 });
+                    }
+                }
                 app.mpv = Some(Arc::new(m));
             }
             Err(e) => app.fatal = Some(format!("{e:#}")),
@@ -388,8 +449,7 @@ impl App {
         app
     }
 
-    fn start_player(cc: &eframe::CreationContext<'_>) -> anyhow::Result<(Mpv, GlRenderer)> {
-        let gpa = cc.get_proc_address.clone().ok_or_else(|| anyhow::anyhow!("no OpenGL context"))?;
+    fn start_player(cc: &eframe::CreationContext<'_>) -> anyhow::Result<(Mpv, Renderer)> {
         let m = Mpv::new(&[
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
@@ -404,7 +464,10 @@ impl App {
             ("screenshot-format", "png"),
             ("volume-max", "150"),
         ])?;
-        let r = GlRenderer::new(&m, Box::new(move |name| gpa(name)))?;
+        let r = match cc.get_proc_address.clone() {
+            Some(gpa) => Renderer::Gl(GlRenderer::new(&m, Box::new(move |name| gpa(name)))?),
+            None => Renderer::Sw(SwRenderer::new(&m)?),
+        };
         Ok((m, r))
     }
 
@@ -590,6 +653,15 @@ impl App {
         }
         if let Some(d) = m.get_f64("duration") {
             rows.push(("Length", mpv::fmt_time(d)));
+        }
+        if w > 0 {
+            let dec = match m.get_str("hwdec-current").as_deref() {
+                None | Some("") | Some("no") => "CPU".to_string(),
+                Some(h) => format!("GPU ({h})"),
+            };
+            let draw = if self.soft.is_some() { "CPU (no usable GPU)" } else { "GPU (OpenGL)" };
+            rows.push(("Decoding", dec));
+            rows.push(("Drawing", draw.to_string()));
         }
         Some(Info { rows, w, h })
     }
@@ -911,7 +983,9 @@ impl App {
             return;
         }
 
-        if self.play.has_video {
+        if self.play.has_video && let Some(soft) = &mut self.soft {
+            soft.paint(&self.ctx, &p, rect);
+        } else if self.play.has_video {
             let s = self.surface.clone();
             let cb = egui_glow::CallbackFn::new(move |info, painter| {
                 s.lock().unwrap().draw(painter.gl(), info.viewport_in_pixels(), info.clip_rect_in_pixels());
@@ -1042,7 +1116,8 @@ impl App {
     }
 
     /// For UI tests: `NBV_SNAPSHOT=out.png` captures the window after
-    /// `NBV_SNAPSHOT_FRAME` frames (default 90) and quits.
+    /// `NBV_SNAPSHOT_FRAME` frames (default 90) and quits. Next to it,
+    /// out.png.txt says how the player did, for CI to check.
     fn self_snapshot(&mut self) {
         let Ok(out) = std::env::var("NBV_SNAPSHOT") else { return };
         let at: u64 = std::env::var("NBV_SNAPSHOT_FRAME").ok().and_then(|s| s.parse().ok()).unwrap_or(90);
@@ -1064,6 +1139,25 @@ impl App {
             }
         }
         if frame == at {
+            let mut report = match (&self.fatal, &self.mpv) {
+                (Some(e), _) => format!("player=error: {e}
+"),
+                (None, Some(_)) => "player=ok
+".to_string(),
+                (None, None) => "player=none
+".to_string(),
+            };
+            report += &format!("drawing={}
+", if self.soft.is_some() { "cpu" } else { "gpu" });
+            report += &format!("cpu_frames={}
+", self.soft.as_ref().map_or(0, |s| s.frames));
+            report += &format!("has_video={}
+", self.play.has_video);
+            report += &format!("position={:.2}
+", self.play.pos);
+            report += &format!("bundled_vulkan={}
+", mpv::used_bundled_runtime());
+            let _ = std::fs::write(format!("{out}.txt"), report);
             let c2 = self.ctx.clone();
             self.ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
                 let [w, h] = img.size;
@@ -1155,6 +1249,7 @@ impl eframe::App for App {
         }
         s.renderer = None; // before the player itself goes away
         drop(s);
+        self.soft = None;
         self.mpv = None;
     }
 }

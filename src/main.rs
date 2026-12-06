@@ -5,6 +5,7 @@ mod app;
 mod appicon;
 mod export;
 mod formats;
+mod gpu;
 mod icons;
 mod mpv;
 #[cfg(windows)]
@@ -31,7 +32,7 @@ fn main() {
     if let Err(e) = app::run(args.first().map(PathBuf::from)) {
         // A GUI exe has no console, so say it where it can be seen.
         show_error(&format!(
-            "NoBSVideo could not open its window ({e}).\n\nIt needs OpenGL 3, which comes with the graphics driver."
+            "NoBSVideo could not open its window ({e}).\n\nIt draws with OpenGL 3 or, failing that, DirectX 12."
         ));
     }
 }

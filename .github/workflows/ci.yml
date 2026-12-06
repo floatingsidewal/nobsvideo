@@ -20,6 +20,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # The Vulkan loader is built here only, never on a developer's PC.
+      - uses: actions/cache@v4
+        with:
+          path: vendor/vulkan-${{ matrix.arch }}
+          key: vulkan-${{ matrix.arch }}-${{ hashFiles('fetch-vulkan.ps1') }}
       - name: Build and test (including real encodes through libmpv)
         shell: pwsh
-        run: ./build.ps1 -Arch ${{ matrix.arch }} -Test
+        run: ./build.ps1 -Arch ${{ matrix.arch }} -Test -Vulkan
+      # Runners have no GPU and no graphics driver, like many VMs and winget's
+      # validation machine: the window must open and the video must play,
+      # drawn with the CPU, through the Vulkan loader we ship.
+      - name: Video plays without a GPU
+        shell: pwsh
+        run: ./ci/play-without-gpu.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-${{ matrix.arch }}
+          path: ${{ runner.temp }}/window*.png*
+          if-no-files-found: ignore
