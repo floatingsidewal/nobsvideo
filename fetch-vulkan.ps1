@@ -2,7 +2,8 @@
 # commit into vendor\vulkan-<arch>. libmpv-2.dll imports vulkan-1.dll, which
 # Windows gets from GPU drivers, not from Windows itself, so a PC with no
 # graphics driver (a VM, winget's validation machine) would not load libmpv.
-# nbv uses this copy only when Windows has none (see mpv.rs).
+# It ships next to libmpv-2.dll, so libmpv's import always finds it; it is the
+# generic loader and still finds the installed graphics driver.
 # It is built only on GitHub's runners (build.ps1 -Vulkan in CI and release),
 # never on a developer's PC. Needs git, Python and the VS C++ build tools.
 param([ValidateSet('x64', 'arm64')][string]$Arch = 'x64')

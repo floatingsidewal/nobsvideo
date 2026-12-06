@@ -134,18 +134,9 @@ fn load() -> std::result::Result<Api, String> {
             libloading::Library::new(lib_name())
         }
     };
-    let lib = match open() {
-        Ok(lib) => lib,
-        // libmpv imports vulkan-1.dll, which comes with GPU drivers, not with
-        // Windows. When it is missing, load the copy shipped in vulkan\ by full
-        // path (a driver's own copy always wins), then try again.
-        Err(e) if preload_bundled_runtime() => {
-            let lib = open().map_err(|_| load_error(&local, &e))?;
-            USED_BUNDLED_RUNTIME.store(true, std::sync::atomic::Ordering::Relaxed);
-            lib
-        }
-        Err(e) => return Err(load_error(&local, &e)),
-    };
+    // libmpv imports vulkan-1.dll, which comes with GPU drivers, not with
+    // Windows; the copy shipped next to it covers PCs that have none.
+    let lib = open().map_err(|e| load_error(&local, &e))?;
     macro_rules! sym {
         ($name:literal) => {
             *unsafe { lib.get(concat!($name, "\0").as_bytes()) }.map_err(|e| format!("{}: {e}", $name))?
@@ -173,28 +164,19 @@ fn load() -> std::result::Result<Api, String> {
     })
 }
 
-/// Loads every DLL in the `vulkan` folder next to nbv.exe and keeps it loaded,
-/// so libmpv's import of it resolves. True if anything was loaded.
-static USED_BUNDLED_RUNTIME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Whether libmpv only loaded thanks to the Vulkan loader shipped in vulkan\.
-pub fn used_bundled_runtime() -> bool {
-    USED_BUNDLED_RUNTIME.load(std::sync::atomic::Ordering::Relaxed)
+/// Where the vulkan-1.dll in use was loaded from, if it is loaded.
+#[cfg(windows)]
+pub fn loaded_vulkan() -> Option<String> {
+    use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
+    let m = unsafe { GetModuleHandleW(windows::core::w!("vulkan-1.dll")) }.ok()?;
+    let mut buf = [0u16; 1024];
+    let n = unsafe { GetModuleFileNameW(Some(m), &mut buf) } as usize;
+    (n > 0).then(|| String::from_utf16_lossy(&buf[..n]))
 }
 
-fn preload_bundled_runtime() -> bool {
-    let Ok(dir) = std::fs::read_dir(exe_dir().join("vulkan")) else { return false };
-    let mut any = false;
-    for f in dir.flatten() {
-        let p = f.path();
-        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dll")) {
-            if let Ok(lib) = unsafe { libloading::Library::new(&p) } {
-                std::mem::forget(lib); // for the life of the process
-                any = true;
-            }
-        }
-    }
-    any
+#[cfg(not(windows))]
+pub fn loaded_vulkan() -> Option<String> {
+    None
 }
 
 /// Says why libmpv would not load, in words a person can act on.
@@ -207,7 +189,7 @@ fn load_error(local: &std::path::Path, e: &libloading::Error) -> String {
     let _ = local;
     #[cfg(windows)]
     if unsafe { libloading::Library::new("vulkan-1.dll") }.is_err() {
-        return "This PC has no Vulkan runtime (vulkan-1.dll), which the video engine needs. \n                Installing or updating the graphics driver adds it."
+        return "vulkan-1.dll, which the video engine needs, is missing. It belongs next to nbv.exe; reinstall NoBSVideo."
             .into();
     }
     format!("{} could not be loaded ({e}).", lib_name())

@@ -1139,24 +1139,20 @@ impl App {
             }
         }
         if frame == at {
-            let mut report = match (&self.fatal, &self.mpv) {
-                (Some(e), _) => format!("player=error: {e}
-"),
-                (None, Some(_)) => "player=ok
-".to_string(),
-                (None, None) => "player=none
-".to_string(),
+            let player = match (&self.fatal, &self.mpv) {
+                (Some(e), _) => format!("error: {e}"),
+                (None, Some(_)) => "ok".to_string(),
+                (None, None) => "none".to_string(),
             };
-            report += &format!("drawing={}
-", if self.soft.is_some() { "cpu" } else { "gpu" });
-            report += &format!("cpu_frames={}
-", self.soft.as_ref().map_or(0, |s| s.frames));
-            report += &format!("has_video={}
-", self.play.has_video);
-            report += &format!("position={:.2}
-", self.play.pos);
-            report += &format!("bundled_vulkan={}
-", mpv::used_bundled_runtime());
+            let report = [
+                format!("player={player}"),
+                format!("drawing={}", if self.soft.is_some() { "cpu" } else { "gpu" }),
+                format!("cpu_frames={}", self.soft.as_ref().map_or(0, |s| s.frames)),
+                format!("has_video={}", self.play.has_video),
+                format!("position={:.2}", self.play.pos),
+                format!("vulkan={}", mpv::loaded_vulkan().unwrap_or_default()),
+            ]
+            .join("\n");
             let _ = std::fs::write(format!("{out}.txt"), report);
             let c2 = self.ctx.clone();
             self.ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {

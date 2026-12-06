@@ -15,10 +15,10 @@ and the download as a whole is distributed under the GPL's terms.
 - Build scripts and sources for every bundled library: https://github.com/shinchiro/mpv-winbuild-cmake
 - The exact build used is named in [fetch-mpv.ps1](fetch-mpv.ps1).
 
-It also ships **vulkan\vulkan-1.dll**, the Khronos Vulkan loader, which
-libmpv-2.dll needs. Windows normally gets it from the graphics driver; NoBSVideo
-uses its own copy only on a PC that has none. It is licensed under the
-Apache License 2.0 (vulkan\LICENSE.txt) and is built, unmodified and with the
+It also ships **vulkan-1.dll**, the Khronos Vulkan loader, which libmpv-2.dll
+needs. Windows normally gets it with the graphics driver; shipping it means
+NoBSVideo also runs on a PC that has none. It is licensed under the
+Apache License 2.0 (LICENSE-vulkan-loader.txt) and is built, unmodified and with the
 C runtime linked statically, from the source tag named in
 [fetch-vulkan.ps1](fetch-vulkan.ps1).
 
