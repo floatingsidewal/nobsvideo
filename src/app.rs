@@ -1,6 +1,7 @@
 //! The window: open a video, it plays. Seek, step through the folder, and
 //! export a copy in one click.
 
+use crate::reveal::reveal;
 use crate::export::{self, Job};
 use crate::formats::{self, Export};
 use crate::icons::{self, Icon};
@@ -12,7 +13,7 @@ use eframe::egui::{
 };
 use eframe::egui_glow;
 use eframe::glow::{self, HasContext};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 const BG: Color32 = Color32::from_rgb(0, 0, 0);
@@ -303,23 +304,6 @@ fn setup_style(ctx: &egui::Context) {
 
 fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
-}
-
-fn reveal(path: &Path) {
-    #[cfg(windows)]
-    {
-        let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", path.display())).spawn();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        if let Some(d) = path.parent() {
-            let _ = std::process::Command::new("xdg-open").arg(d).spawn();
-        }
-    }
 }
 
 fn human_bytes(b: u64) -> String {
