@@ -11,6 +11,7 @@ mod mpv;
 #[cfg(windows)]
 mod preview;
 mod register;
+mod titlebar;
 mod reveal;
 
 use std::path::PathBuf;

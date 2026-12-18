@@ -380,6 +380,7 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>, path: Option<PathBuf>) -> Self {
         let ctx = cc.egui_ctx.clone();
         setup_style(&ctx);
+        crate::titlebar::dark(cc);
         let tex = |name: &str, img: image::RgbaImage| {
             let size = [img.width() as usize, img.height() as usize];
             ctx.load_texture(name, egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), TextureOptions::LINEAR)
