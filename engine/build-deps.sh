@@ -124,10 +124,10 @@ shaderc() {
 rm -rf "$PREFIX"; mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include"
 place
 step nasm nasm_tool
-FAILED=
+KEEP_GOING=1
 for s in zlib iconv lua uchardet freetype fribidi harfbuzz libass x264 libvpx opus lame dav1d nvheaders zimg spirv_cross shaderc; do
   # Try them all, so that one run shows everything that is wrong.
-  (step "$s" "$s") || FAILED+=" $s"
+  step "$s" "$s"
 done
 if [ -n "$FAILED" ]; then echo "Failed:$FAILED"; exit 1; fi
 # This compiler's C++ library is libc++, linked in statically.

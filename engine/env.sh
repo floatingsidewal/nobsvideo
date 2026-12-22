@@ -15,6 +15,7 @@ PREFIX=$WORK/deps-$ARCH
 BUILD=$WORK/build-$ARCH
 TOOLS=$WORK/tools
 JOBS=$(nproc)
+FAILED= KEEP_GOING=
 mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include" "$BUILD" "$TOOLS"
 
 export PATH="$TOOLS/bin:$SRC/llvm-mingw/bin:$PATH"
@@ -72,7 +73,9 @@ step() {
     for f in "$BUILD/$name"/{ffbuild/config.log,config.log,meson-logs/meson-log.txt}; do
       if [ -f "$f" ]; then echo "--- $f"; tail -n 60 "$f"; fi
     done
-    return 1
+    FAILED+=" $name"
+    if [ -n "$KEEP_GOING" ]; then return 0; fi
+    exit 1
   fi
   echo "   $((SECONDS - t)) s"
 }
