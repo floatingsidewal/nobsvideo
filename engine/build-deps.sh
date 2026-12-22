@@ -3,21 +3,6 @@
 # <work>/deps-<arch>. Slow and rarely changed, so the workflow caches it.
 source "$(dirname "$0")/env.sh"
 
-# libplacebo and shaderc expect some of the other sources inside their own tree.
-place() {
-  python3 - "$ENGINE/engine.json" "$SRC" <<'EOF'
-import json, os, shutil, sys
-spec, src = json.load(open(sys.argv[1])), sys.argv[2]
-for i in spec["libraries"] + spec["build_tools"]:
-    if "submodule" in i:
-        at = os.path.join(src, i["submodule"])
-        if os.path.isdir(at) and not os.path.islink(at):
-            os.rmdir(at)  # git leaves an empty folder; anything else is a mistake
-        if not os.path.islink(at):
-            os.symlink(os.path.join(src, i["name"]), at)
-EOF
-}
-
 meson_lib() { # name, options
   local name=$1; shift
   meson setup . "$SRC/$name" --cross-file "$BUILD/meson.ini" --prefix "$PREFIX" --libdir lib \
@@ -127,7 +112,6 @@ shaderc() {
 }
 
 rm -rf "$PREFIX"; mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include"
-place
 step nasm nasm_tool
 KEEP_GOING=1
 for s in zlib iconv lua uchardet freetype fribidi harfbuzz libass x264 libvpx opus lame dav1d nvheaders zimg spirv_cross shaderc; do

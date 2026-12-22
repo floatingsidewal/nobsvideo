@@ -57,6 +57,22 @@ set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 EOF
 
+# libplacebo and shaderc expect some of the other sources inside their own tree.
+place() {
+  python3 - "$ENGINE/engine.json" "$SRC" <<'EOF'
+import json, os, shutil, sys
+spec, src = json.load(open(sys.argv[1])), sys.argv[2]
+for i in spec["libraries"] + spec["build_tools"]:
+    if "submodule" in i:
+        at = os.path.join(src, i["submodule"])
+        if os.path.isdir(at) and not os.path.islink(at):
+            os.rmdir(at)  # git leaves an empty folder; anything else is a mistake
+        if not os.path.islink(at):
+            os.symlink(os.path.join(src, i["name"]), at)
+EOF
+}
+place
+
 # Runs one build step in its own folder. Shows the end of its log if it fails.
 step() {
   local name=$1; shift

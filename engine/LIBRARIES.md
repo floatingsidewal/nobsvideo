@@ -21,6 +21,7 @@
 | spirv-headers | shaderc v2026.5 dependency | MIT | Part of shaderc | [fb1379425b16](https://github.com/KhronosGroup/SPIRV-Headers/tree/fb1379425b16e58dcbdda7be0f8604a7f5cdce78) |
 | spirv-tools | shaderc v2026.5 dependency | Apache-2.0 | Part of shaderc | [bae21b0eccf2](https://github.com/KhronosGroup/SPIRV-Tools/tree/bae21b0eccf2959ae63addd37723403a30eb1070) |
 | uchardet | 0.0.8 | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later | Subtitles that are not UTF-8 | [archive](https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz) |
+| vulkan-headers | libplacebo submodule | Apache-2.0 OR MIT | Headers libplacebo needs; Vulkan itself is off | [74d8a6cb930c](https://github.com/KhronosGroup/Vulkan-Headers/tree/74d8a6cb930c68ef617b202c3ff3c59d919e086b) |
 | x264 | stable-b35605ac | GPL-2.0-or-later | MP4 export | [b35605ace3dd](https://code.videolan.org/videolan/x264/-/tree/b35605ace3ddf7c1a5d67a2eb553f034aef41d55) |
 | zimg | release-3.0.6 | WTFPL | Colours and scaling when drawing without a GPU | [f819b14e8f39](https://github.com/sekrit-twc/zimg/tree/f819b14e8f39d1282400b0d9543e8ef73c1b2bbd) |
 | zlib | 1.4 | Zlib | PNG, and compressed parts of video files | [99623ef70973](https://github.com/madler/zlib/tree/99623ef7097352da7993ba614161fd6a311e046e) |

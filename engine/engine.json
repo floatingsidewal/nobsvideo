@@ -51,6 +51,19 @@
       "submodule": "libplacebo/3rdparty/fast_float"
     },
     {
+      "name": "vulkan-headers",
+      "version": "libplacebo submodule",
+      "licence": "Apache-2.0 OR MIT",
+      "use": "Headers libplacebo needs; Vulkan itself is off",
+      "git": "https://github.com/KhronosGroup/Vulkan-Headers",
+      "commit": "74d8a6cb930c68ef617b202c3ff3c59d919e086b",
+      "licence_files": [
+        "LICENSE.md",
+        "LICENSES/MIT.txt"
+      ],
+      "submodule": "libplacebo/3rdparty/Vulkan-Headers"
+    },
+    {
       "name": "libass",
       "version": "0.17.5",
       "licence": "ISC",
