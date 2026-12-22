@@ -92,8 +92,6 @@ libvpx() {
   make -j "$JOBS"; make install
 }
 opus() {
-  # Opus asks git for its version; an archive has to state it in a file.
-  echo "PACKAGE_VERSION=\"$(version opus)\"" > "$SRC/opus/package_version"
   # It can't ask an ARM PC what it supports with this compiler, so there it uses
   # what they all have (NEON).
   meson_lib opus -Drtcd=$([ "$ARCH" = x64 ] && echo enabled || echo disabled) -Dintrinsics=enabled -Dextra-programs=disabled -Dtests=disabled -Ddocs=disabled

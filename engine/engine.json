@@ -165,14 +165,14 @@
     },
     {
       "name": "opus",
-      "version": "v1.6.1",
+      "version": "1.6.1",
       "licence": "BSD-3-Clause",
       "use": "WEBM export",
-      "git": "https://gitlab.xiph.org/xiph/opus.git",
-      "commit": "22244de5a79bd1d6d623c32e72bf1954b56235be",
       "licence_files": [
         "COPYING"
-      ]
+      ],
+      "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
+      "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"
     },
     {
       "name": "lame",

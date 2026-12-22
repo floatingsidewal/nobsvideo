@@ -15,7 +15,7 @@
 | lua | 5.2.4 | MIT | The controls in the preview | [archive](https://www.lua.org/ftp/lua-5.2.4.tar.gz) |
 | mpv | v0.42.0-248-g97f1d50712 | GPL-2.0-or-later | The player | [97f1d50712d2](https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b) |
 | nv-codec-headers | n13.1.15.0 | MIT | Headers for NVIDIA decoding | [0a6fba9a2820](https://github.com/FFmpeg/nv-codec-headers/tree/0a6fba9a2820628b8103464f4c8753ee05838baa) |
-| opus | v1.6.1 | BSD-3-Clause | WEBM export | [22244de5a79b](https://gitlab.xiph.org/xiph/opus/-/tree/22244de5a79bd1d6d623c32e72bf1954b56235be) |
+| opus | 1.6.1 | BSD-3-Clause | WEBM export | [archive](https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz) |
 | shaderc | v2026.5 | Apache-2.0 | Draws the preview | [a990be083b48](https://github.com/google/shaderc/tree/a990be083b48bd2357fe0c2db553ca92ac125494) |
 | spirv-cross | vulkan-sdk-1.4.370.0 | Apache-2.0 | Draws the preview | [9386697ee584](https://github.com/KhronosGroup/SPIRV-Cross/tree/9386697ee5848b5244ebd39009568822a9d915bb) |
 | spirv-headers | shaderc v2026.5 dependency | MIT | Part of shaderc | [fb1379425b16](https://github.com/KhronosGroup/SPIRV-Headers/tree/fb1379425b16e58dcbdda7be0f8604a7f5cdce78) |
