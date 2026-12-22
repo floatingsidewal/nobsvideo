@@ -50,7 +50,7 @@ EOF
 }
 version() { python3 -c 'import json,re,sys; print(re.search(r"[0-9]+(\.[0-9]+)+", next(i["version"] for i in json.load(open(sys.argv[1]))["libraries"] if i["name"]==sys.argv[2]))[0])' "$ENGINE/engine.json" "$1"; }
 
-nasm_tool() { "$SRC/nasm/configure" --prefix="$TOOLS"; make -j "$JOBS" nasm; mkdir -p "$TOOLS/bin"; cp nasm "$TOOLS/bin/"; }
+nasm_tool() { cp -r "$SRC/nasm/." .; ./configure --prefix="$TOOLS"; make -j "$JOBS" nasm; mkdir -p "$TOOLS/bin"; cp nasm "$TOOLS/bin/"; }
 zlib() {
   cp -r "$SRC/zlib/." .
   make -f win32/Makefile.gcc PREFIX="$HOST-" CC="$HOST-clang" LOC="$COMMON" libz.a
@@ -124,9 +124,12 @@ shaderc() {
 rm -rf "$PREFIX"; mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include"
 place
 step nasm nasm_tool
+FAILED=
 for s in zlib iconv lua uchardet freetype fribidi harfbuzz libass x264 libvpx opus lame dav1d nvheaders zimg spirv_cross shaderc; do
-  step "$s" "$s"
+  # Try them all, so that one run shows everything that is wrong.
+  (step "$s" "$s") || FAILED+=" $s"
 done
+if [ -n "$FAILED" ]; then echo "Failed:$FAILED"; exit 1; fi
 # This compiler's C++ library is libc++, linked in statically.
 sed -i -E 's/-lstdc\+\+/-lc++/g; s/ -lgcc(_s|_eh)?\b//g' "$PREFIX"/lib/pkgconfig/*.pc
 ls -l "$PREFIX/lib"
