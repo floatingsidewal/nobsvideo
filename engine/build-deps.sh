@@ -91,15 +91,19 @@ libvpx() {
     --extra-cflags="$COMMON" --extra-cxxflags="$COMMON"
   make -j "$JOBS"; make install
 }
-opus() { meson_lib opus -Drtcd=enabled -Dasm=enabled -Dintrinsics=enabled -Dextra-programs=disabled -Dtests=disabled -Ddocs=disabled; }
+opus() {
+  # Opus asks git for its version; an archive has to state it in a file.
+  echo "PACKAGE_VERSION=\"$(version opus)\"" > "$SRC/opus/package_version"
+  meson_lib opus -Drtcd=enabled -Dasm=enabled -Dintrinsics=enabled -Dextra-programs=disabled -Dtests=disabled -Ddocs=disabled
+}
 lame() { configure_lib lame --disable-decoder --disable-frontend --disable-gtktest; }
 dav1d() { meson_lib dav1d -Denable_tools=false -Denable_tests=false; }
 nvheaders() { cp -r "$SRC/nv-codec-headers/." .; make install PREFIX="$PREFIX"; }
-zimg() {
+zimg() { # "-include exception": it uses std::exception_ptr without including its header
   cp -r "$SRC/zimg/." .
   ./autogen.sh
   ./configure --host="$HOST" --prefix="$PREFIX" --disable-shared --enable-static --enable-simd \
-    CC="$HOST-clang" CXX="$HOST-clang++" CFLAGS="$COMMON" CXXFLAGS="$COMMON"
+    CC="$HOST-clang" CXX="$HOST-clang++" CFLAGS="$COMMON" CXXFLAGS="$COMMON -include exception"
   make -j "$JOBS"; make install
 }
 spirv_cross() {
@@ -114,7 +118,7 @@ shaderc() {
     -DCMAKE_C_FLAGS="$COMMON" -DCMAKE_CXX_FLAGS="$COMMON" -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON \
     -DSHADERC_SKIP_EXECUTABLES=ON -DSHADERC_SKIP_INSTALL=ON -DSHADERC_SKIP_COPYRIGHT_CHECK=ON \
     -DSHADERC_ENABLE_WERROR_COMPILE=OFF -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF \
-    -DENABLE_GLSLANG_BINARIES=OFF
+    -DENABLE_GLSLANG_BINARIES=OFF -DENABLE_SPIRV_TOOLS_INSTALL=ON
   ninja -j "$JOBS" shaderc_combined
   cp libshaderc/libshaderc_combined.a "$PREFIX/lib/"
   cp -r "$SRC/shaderc/libshaderc/include/shaderc" "$PREFIX/include/"
