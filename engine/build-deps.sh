@@ -94,16 +94,17 @@ libvpx() {
 opus() {
   # Opus asks git for its version; an archive has to state it in a file.
   echo "PACKAGE_VERSION=\"$(version opus)\"" > "$SRC/opus/package_version"
-  meson_lib opus -Drtcd=enabled -Dasm=enabled -Dintrinsics=enabled -Dextra-programs=disabled -Dtests=disabled -Ddocs=disabled
+  meson_lib opus -Drtcd=enabled -Dintrinsics=enabled -Dextra-programs=disabled -Dtests=disabled -Ddocs=disabled
 }
 lame() { configure_lib lame --disable-decoder --disable-frontend --disable-gtktest; }
 dav1d() { meson_lib dav1d -Denable_tools=false -Denable_tests=false; }
 nvheaders() { cp -r "$SRC/nv-codec-headers/." .; make install PREFIX="$PREFIX"; }
 zimg() { # "-include exception": it uses std::exception_ptr without including its header
   cp -r "$SRC/zimg/." .
+  mkdir case; echo '#include <windows.h>' > case/Windows.h  # Linux is particular about capitals
   ./autogen.sh
   ./configure --host="$HOST" --prefix="$PREFIX" --disable-shared --enable-static --enable-simd \
-    CC="$HOST-clang" CXX="$HOST-clang++" CFLAGS="$COMMON" CXXFLAGS="$COMMON -include exception"
+    CC="$HOST-clang" CXX="$HOST-clang++" CFLAGS="$COMMON" CXXFLAGS="$COMMON -include exception -I$PWD/case"
   make -j "$JOBS"; make install
 }
 spirv_cross() {

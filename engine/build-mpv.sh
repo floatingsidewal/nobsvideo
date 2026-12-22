@@ -36,6 +36,11 @@ mpv() {
   ninja -j "$JOBS"
 }
 
+# Without git, both would call themselves "unknown". Say exactly what they are.
+pinned() { python3 -c 'import json,sys; print(next(i["version"] for i in json.load(open(sys.argv[1]))["libraries"] if i["name"]==sys.argv[2]))' "$ENGINE/engine.json" "$1"; }
+pinned ffmpeg > "$SRC/ffmpeg/FF_VERSION"
+pinned mpv | sed 's/^v//' > "$SRC/mpv/MPV_VERSION"
+
 step ffmpeg ffmpeg
 sed -i -E 's/-lstdc\+\+/-lc++/g' "$PREFIX"/lib/pkgconfig/*.pc
 step libplacebo libplacebo
