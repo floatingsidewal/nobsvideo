@@ -26,7 +26,7 @@ libplacebo() {
 mpv() {
   meson setup . "$SRC/mpv" --cross-file "$BUILD/meson.ini" --prefix "$STAGE" --libdir lib \
     --buildtype release --default-library shared --prefer-static --auto-features disabled --wrap-mode nodownload \
-    -Dc_link_args="-static,-L$PREFIX/lib,-lc++" -Dcpp_link_args="-static,-L$PREFIX/lib,-lc++" \
+    -Dc_link_args="['-static', '-L$PREFIX/lib', '-lc++']" -Dcpp_link_args="['-static', '-L$PREFIX/lib', '-lc++']" \
     -Dgpl=true -Dlibmpv=true -Dcplayer=false -Dbuild-date=false \
     -Dlua=enabled -Diconv=enabled -Duchardet=enabled -Dzlib=enabled -Dzimg=enabled -Dlibavdevice=enabled -Dvector=enabled \
     -Dwin32-threads=enabled -Dwasapi=enabled \
