@@ -77,7 +77,9 @@ jobs:
       - id: deps
         uses: actions/cache/restore@v4
         with:
-          path: work/deps-${{ matrix.arch }}
+          path: |
+            work/deps-${{ matrix.arch }}
+            work/tools
           key: libmpv-deps-${{ matrix.arch }}-${{ hashFiles('engine/engine.json', 'engine/env.sh', 'engine/build-deps.sh', 'engine/requirements.txt') }}
       - name: Libraries
         if: steps.deps.outputs.cache-hit != 'true'
@@ -85,7 +87,9 @@ jobs:
       - if: steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: work/deps-${{ matrix.arch }}
+          path: |
+            work/deps-${{ matrix.arch }}
+            work/tools
           key: ${{ steps.deps.outputs.cache-primary-key }}
       - name: FFmpeg, libplacebo and mpv
         run: bash engine/build-mpv.sh ${{ matrix.arch }} work

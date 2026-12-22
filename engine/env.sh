@@ -36,8 +36,8 @@ dlltool = '$HOST-dlltool'
 nasm = 'nasm'
 pkg-config = 'pkg-config'
 [built-in options]
-c_args = ['-O2', '-ffile-prefix-map=$WORK=.']
-cpp_args = ['-O2', '-ffile-prefix-map=$WORK=.']
+c_args = ['-O2', '-ffile-prefix-map=$WORK=.', '-I$PREFIX/include']
+cpp_args = ['-O2', '-ffile-prefix-map=$WORK=.', '-I$PREFIX/include']
 [host_machine]
 system = 'windows'
 cpu_family = '$CPU'
