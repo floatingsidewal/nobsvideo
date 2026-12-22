@@ -1,0 +1,331 @@
+{
+  "about": "Everything that goes into libmpv-2.dll, pinned. libraries: code in the DLL. build_tools: used to build it, not in it. See README.md.",
+  "libraries": [
+    {
+      "name": "mpv",
+      "version": "v0.42.0-248-g97f1d50712",
+      "licence": "GPL-2.0-or-later",
+      "use": "The player",
+      "git": "https://github.com/mpv-player/mpv",
+      "commit": "97f1d50712d2f1256a6a99a5031a91ba9804e65b",
+      "licence_files": [
+        "Copyright",
+        "LICENSE.GPL",
+        "LICENSE.LGPL"
+      ]
+    },
+    {
+      "name": "ffmpeg",
+      "version": "git-2c28a8c9aa",
+      "licence": "GPL-3.0-or-later",
+      "use": "Reads, decodes and encodes",
+      "git": "https://github.com/FFmpeg/FFmpeg",
+      "commit": "2c28a8c9aae2e2fbcea959c7102922808a835b01",
+      "licence_files": [
+        "LICENSE.md",
+        "COPYING.GPLv3",
+        "COPYING.LGPLv2.1"
+      ]
+    },
+    {
+      "name": "libplacebo",
+      "version": "v7.387.0",
+      "licence": "LGPL-2.1-or-later",
+      "use": "Draws the preview",
+      "git": "https://github.com/haasn/libplacebo",
+      "commit": "275f7dea27924cdd34ab2e6c20e448b6bc4fab65",
+      "licence_files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "name": "fast_float",
+      "version": "libplacebo submodule",
+      "licence": "Apache-2.0 OR MIT OR BSL-1.0",
+      "use": "Part of libplacebo",
+      "git": "https://github.com/fastfloat/fast_float",
+      "commit": "97b54ca9e75f5303507699d27c6b4f4efe4641a1",
+      "licence_files": [
+        "LICENSE-MIT"
+      ],
+      "submodule": "libplacebo/3rdparty/fast_float"
+    },
+    {
+      "name": "libass",
+      "version": "0.17.5",
+      "licence": "ISC",
+      "use": "Subtitles",
+      "git": "https://github.com/libass/libass",
+      "commit": "4a05d8127f525943ebf45fdc6497c9e665947f0d",
+      "licence_files": [
+        "COPYING"
+      ]
+    },
+    {
+      "name": "freetype",
+      "version": "2.15.0",
+      "licence": "FTL",
+      "use": "Subtitles",
+      "git": "https://gitlab.freedesktop.org/freetype/freetype.git",
+      "commit": "37515cf56ba3349656049edbed89ffc6f6466f2d",
+      "licence_files": [
+        "LICENSE.TXT",
+        "docs/FTL.TXT"
+      ]
+    },
+    {
+      "name": "fribidi",
+      "version": "v1.0.18",
+      "licence": "LGPL-2.1-or-later",
+      "use": "Subtitles",
+      "git": "https://github.com/fribidi/fribidi",
+      "commit": "15393e4937aa95bcf865d92143735746aeb654fa",
+      "licence_files": [
+        "COPYING"
+      ]
+    },
+    {
+      "name": "harfbuzz",
+      "version": "15.2.0",
+      "licence": "MIT-Modern-Variant",
+      "use": "Subtitles",
+      "git": "https://github.com/harfbuzz/harfbuzz",
+      "commit": "ed51d202cfd0c29372d3ee056eb0dc715688a410",
+      "licence_files": [
+        "COPYING"
+      ]
+    },
+    {
+      "name": "uchardet",
+      "version": "0.0.8",
+      "licence": "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later",
+      "use": "Subtitles that are not UTF-8",
+      "url": "https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz",
+      "sha256": "e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0",
+      "licence_files": [
+        "COPYING"
+      ]
+    },
+    {
+      "name": "libiconv",
+      "version": "1.19.1",
+      "licence": "LGPL-2.1-or-later",
+      "use": "Subtitles that are not UTF-8",
+      "url": "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.19.1.tar.gz",
+      "sha256": "9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab",
+      "licence_files": [
+        "COPYING.LIB"
+      ]
+    },
+    {
+      "name": "lua",
+      "version": "5.2.4",
+      "licence": "MIT",
+      "use": "The controls in the preview",
+      "url": "https://www.lua.org/ftp/lua-5.2.4.tar.gz",
+      "sha256": "b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b",
+      "licence_files": [
+        "src/lua.h"
+      ]
+    },
+    {
+      "name": "zlib",
+      "version": "1.4",
+      "licence": "Zlib",
+      "use": "PNG, and compressed parts of video files",
+      "git": "https://github.com/madler/zlib",
+      "commit": "99623ef7097352da7993ba614161fd6a311e046e",
+      "licence_files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "name": "x264",
+      "version": "stable-b35605ac",
+      "licence": "GPL-2.0-or-later",
+      "use": "MP4 export",
+      "git": "https://code.videolan.org/videolan/x264.git",
+      "commit": "b35605ace3ddf7c1a5d67a2eb553f034aef41d55",
+      "licence_files": [
+        "COPYING",
+        "AUTHORS"
+      ]
+    },
+    {
+      "name": "libvpx",
+      "version": "v1.17.0",
+      "licence": "BSD-3-Clause",
+      "use": "WEBM export",
+      "git": "https://chromium.googlesource.com/webm/libvpx",
+      "commit": "6df3ec34557879fff673706f4a1d9fbd0f3a6f0e",
+      "licence_files": [
+        "LICENSE",
+        "PATENTS"
+      ]
+    },
+    {
+      "name": "opus",
+      "version": "v1.6.1",
+      "licence": "BSD-3-Clause",
+      "use": "WEBM export",
+      "git": "https://gitlab.xiph.org/xiph/opus.git",
+      "commit": "22244de5a79bd1d6d623c32e72bf1954b56235be",
+      "licence_files": [
+        "COPYING"
+      ]
+    },
+    {
+      "name": "lame",
+      "version": "4.1",
+      "licence": "LGPL-2.0-or-later",
+      "use": "MP3 export",
+      "url": "https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz",
+      "sha256": "9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11",
+      "licence_files": [
+        "COPYING"
+      ]
+    },
+    {
+      "name": "dav1d",
+      "version": "1.5.5",
+      "licence": "BSD-2-Clause",
+      "use": "AV1 video",
+      "git": "https://code.videolan.org/videolan/dav1d.git",
+      "commit": "6c7bee685677fd997a431302be4fea8ea4017606",
+      "licence_files": [
+        "COPYING"
+      ]
+    },
+    {
+      "name": "nv-codec-headers",
+      "version": "n13.1.15.0",
+      "licence": "MIT",
+      "use": "Headers for NVIDIA decoding",
+      "git": "https://github.com/FFmpeg/nv-codec-headers",
+      "commit": "0a6fba9a2820628b8103464f4c8753ee05838baa",
+      "licence_files": [
+        "include/ffnvcodec/dynlink_loader.h"
+      ]
+    },
+    {
+      "name": "shaderc",
+      "version": "v2026.5",
+      "licence": "Apache-2.0",
+      "use": "Draws the preview",
+      "git": "https://github.com/google/shaderc",
+      "commit": "a990be083b48bd2357fe0c2db553ca92ac125494",
+      "licence_files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "name": "glslang",
+      "version": "shaderc v2026.5 dependency",
+      "licence": "BSD-3-Clause AND BSD-2-Clause AND MIT AND Apache-2.0",
+      "use": "Part of shaderc",
+      "git": "https://github.com/KhronosGroup/glslang",
+      "commit": "d1af4663be4afac702c852479b233a93272165b9",
+      "licence_files": [
+        "LICENSE.txt"
+      ],
+      "submodule": "shaderc/third_party/glslang"
+    },
+    {
+      "name": "spirv-headers",
+      "version": "shaderc v2026.5 dependency",
+      "licence": "MIT",
+      "use": "Part of shaderc",
+      "git": "https://github.com/KhronosGroup/SPIRV-Headers",
+      "commit": "fb1379425b16e58dcbdda7be0f8604a7f5cdce78",
+      "licence_files": [
+        "LICENSE"
+      ],
+      "submodule": "shaderc/third_party/spirv-headers"
+    },
+    {
+      "name": "spirv-tools",
+      "version": "shaderc v2026.5 dependency",
+      "licence": "Apache-2.0",
+      "use": "Part of shaderc",
+      "git": "https://github.com/KhronosGroup/SPIRV-Tools",
+      "commit": "bae21b0eccf2959ae63addd37723403a30eb1070",
+      "licence_files": [
+        "LICENSE"
+      ],
+      "submodule": "shaderc/third_party/spirv-tools"
+    },
+    {
+      "name": "spirv-cross",
+      "version": "vulkan-sdk-1.4.370.0",
+      "licence": "Apache-2.0",
+      "use": "Draws the preview",
+      "git": "https://github.com/KhronosGroup/SPIRV-Cross",
+      "commit": "9386697ee5848b5244ebd39009568822a9d915bb",
+      "licence_files": [
+        "LICENSE"
+      ]
+    },
+    {
+      "name": "zimg",
+      "version": "release-3.0.6",
+      "licence": "WTFPL",
+      "use": "Colours and scaling when drawing without a GPU",
+      "git": "https://github.com/sekrit-twc/zimg",
+      "commit": "f819b14e8f39d1282400b0d9543e8ef73c1b2bbd",
+      "licence_files": [
+        "COPYING"
+      ]
+    }
+  ],
+  "build_tools": [
+    {
+      "name": "jinja",
+      "version": "libplacebo submodule",
+      "licence": "BSD-3-Clause",
+      "use": "Build tool",
+      "git": "https://github.com/pallets/jinja",
+      "commit": "15206881c006c79667fe5154fe80c01c65410679",
+      "licence_files": [
+        "LICENSE.txt"
+      ],
+      "submodule": "libplacebo/3rdparty/jinja"
+    },
+    {
+      "name": "markupsafe",
+      "version": "libplacebo submodule",
+      "licence": "BSD-3-Clause",
+      "use": "Build tool",
+      "git": "https://github.com/pallets/markupsafe",
+      "commit": "297fc8e356e6836a62087949245d09a28e9f1b13",
+      "licence_files": [
+        "LICENSE.txt"
+      ],
+      "submodule": "libplacebo/3rdparty/markupsafe"
+    },
+    {
+      "name": "nasm",
+      "version": "2.16.03",
+      "licence": "BSD-2-Clause",
+      "use": "Build tool",
+      "url": "https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/nasm-2.16.03.tar.xz",
+      "sha256": "1412a1c760bbd05db026b6c0d1657affd6631cd0a63cddb6f73cc6d4aa616148",
+      "licence_files": [
+        "LICENSE"
+      ]
+    }
+  ],
+  "toolchain": {
+    "name": "llvm-mingw",
+    "version": "20261215",
+    "licence": "Apache-2.0 WITH LLVM-exception, and permissive mingw-w64 licences",
+    "use": "Compiler; its run-time code is linked in",
+    "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz",
+    "sha256": "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be",
+    "licence_files": [
+      "LICENSE.TXT",
+      "x86_64-w64-mingw32/share/mingw32/COPYING",
+      "x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt",
+      "x86_64-w64-mingw32/share/mingw32/COPYING.winpthreads.txt"
+    ]
+  }
+}

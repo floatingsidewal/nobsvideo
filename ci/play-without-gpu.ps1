@@ -7,18 +7,25 @@
 #    nbv.exe (a runner's own System32 vulkan-1.dll must not be what works).
 # Run from the repo root after build.ps1: pwsh ci/play-without-gpu.ps1 -Arch x64
 # Also runs in Windows PowerShell 5.1 (Windows Sandbox has nothing newer).
-param([Parameter(Mandatory = $true)][ValidateSet('x64', 'arm64')][string]$Arch)
+# -NoVulkan is for a libmpv that does not use Vulkan: then vulkan-1.dll must be
+# neither shipped nor loaded.
+param([Parameter(Mandatory = $true)][ValidateSet('x64', 'arm64')][string]$Arch, [switch]$NoVulkan)
 $ErrorActionPreference = 'Stop'
 $dist = (Resolve-Path "dist\$Arch\nbv").Path
 $nbv = Join-Path $dist 'nbv.exe'
 $tmp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $clip = Join-Path $tmp 'clip.mp4'
-foreach ($f in 'libmpv-2.dll', 'vulkan-1.dll') {
+if ($NoVulkan -and (Test-Path (Join-Path $dist 'vulkan-1.dll'))) { throw "$dist has a vulkan-1.dll" }
+foreach ($f in @('libmpv-2.dll') + @(if (-not $NoVulkan) { 'vulkan-1.dll' })) {
     if (-not (Test-Path (Join-Path $dist $f))) { throw "$dist has no $f; build with -Vulkan" }
 }
 Write-Host "Runner has its own vulkan-1.dll: $(Test-Path "$env:SystemRoot\System32\vulkan-1.dll")"
 
 function Assert-Shipped([string]$what, [string]$path) {
+    if ($NoVulkan) {
+        if ($path) { throw "${what}: vulkan-1.dll was loaded from $path" }
+        return
+    }
     if (-not $path) { throw "${what}: vulkan-1.dll was not loaded" }
     if ((Split-Path $path -Parent).TrimEnd('\') -ne $dist.TrimEnd('\')) { throw "${what}: vulkan-1.dll came from $path, not from $dist" }
 }
@@ -89,4 +96,4 @@ try {
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
     [void]$p.WaitForExit(15000)
 }
-Write-Host 'nbv plays without a GPU, using the libmpv and Vulkan loader it ships.'
+Write-Host "nbv plays without a GPU, using the libmpv$(if (-not $NoVulkan) { ' and Vulkan loader' }) it ships."

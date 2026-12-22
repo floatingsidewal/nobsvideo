@@ -1,0 +1,173 @@
+# Builds libmpv-2.dll from the pinned sources in engine/engine.json. See
+# engine/README.md. It only leaves artifacts on the run: it publishes nothing.
+name: libmpv
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [libmpv-build]
+    paths: ['engine/**', '.github/workflows/libmpv.yml', 'packaging/crate-notices.py', 'ci/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libmpv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the pinned sources
+        run: python3 engine/fetch.py work/src
+      - name: Check the licences
+        run: python3 engine/check-licences.py work/src
+      - name: Check that engine/LIBRARIES.md is current
+        run: python3 engine/notices.py table | diff engine/LIBRARIES.md -
+      # Everything the DLL is built from, with the scripts, ready to build.
+      - name: Pack the source archive
+        run: |
+          mkdir -p pack/nobsvideo-libmpv-source/work pack/out
+          cp -r engine LICENSE pack/nobsvideo-libmpv-source/
+          mkdir -p pack/nobsvideo-libmpv-source/.github/workflows
+          cp .github/workflows/libmpv.yml pack/nobsvideo-libmpv-source/.github/workflows/
+          mv work/src pack/nobsvideo-libmpv-source/work/src
+          echo "$GITHUB_SHA" > pack/nobsvideo-libmpv-source/COMMIT
+          tar -C pack --sort=name --mtime='2025-01-01 UTC' --owner=0 --group=0 --numeric-owner -cf - nobsvideo-libmpv-source \
+            | xz -T0 -6 > pack/out/nobsvideo-libmpv-source.tar.xz
+          ls -l pack/out; sha256sum pack/out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-source
+          path: pack/out/
+          compression-level: 0
+          if-no-files-found: error
+
+  # Builds from the source archive above, so that the archive is known to be
+  # complete and to match the DLL.
+  build:
+    needs: sources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-source
+      - name: Unpack the source archive
+        run: |
+          tar -xJf nobsvideo-libmpv-source.tar.xz --strip-components=1
+          sha256sum nobsvideo-libmpv-source.tar.xz | tee source.sha256
+          rm nobsvideo-libmpv-source.tar.xz
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compiler and build programs
+        run: |
+          pip install --require-hashes --only-binary :all: -r engine/requirements.txt
+          sudo apt-get update -q
+          sudo apt-get install -qy autoconf automake libtool pkg-config
+          python3 engine/fetch.py work/src --toolchain | tail -1
+      - id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: work/deps-${{ matrix.arch }}
+          key: libmpv-deps-${{ matrix.arch }}-${{ hashFiles('engine/engine.json', 'engine/env.sh', 'engine/build-deps.sh', 'engine/requirements.txt') }}
+      - name: Libraries
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: bash engine/build-deps.sh ${{ matrix.arch }} work
+      - if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: work/deps-${{ matrix.arch }}
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: FFmpeg, libplacebo and mpv
+        run: bash engine/build-mpv.sh ${{ matrix.arch }} work
+      - name: Library list and notices
+        run: |
+          python3 engine/notices.py all work/src work/out-${{ matrix.arch }}
+          cp source.sha256 work/out-${{ matrix.arch }}/SOURCE.sha256
+          cd work/out-${{ matrix.arch }} && sha256sum libmpv-2.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-${{ matrix.arch }}
+          path: work/out-${{ matrix.arch }}/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-${{ matrix.arch }}
+          path: |
+            work/build-${{ matrix.arch }}/*.log
+            work/build-${{ matrix.arch }}/ffmpeg/ffbuild/config.log
+            work/build-${{ matrix.arch }}/*/meson-logs/meson-log.txt
+          if-no-files-found: ignore
+
+  # Compares it with the DLL shipped today, then runs the app's own tests on it.
+  verify:
+    needs: build
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            vendor: vendor/mpv
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-11-arm
+            vendor: vendor/mpv-arm64
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libmpv-${{ matrix.arch }}
+          path: new
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Get today's DLL and the Vulkan loader it needs
+        shell: pwsh
+        run: |
+          ./fetch-mpv.ps1 -Arch ${{ matrix.arch }}
+          New-Item -ItemType Directory old | Out-Null
+          Copy-Item ${{ matrix.vendor }}/libmpv-2.dll old
+          if (-not (Test-Path "$env:SystemRoot\System32\vulkan-1.dll")) { ./fetch-vulkan.ps1 -Arch ${{ matrix.arch }}; Copy-Item vendor/vulkan-${{ matrix.arch }}/vulkan-1.dll old }
+      - name: Compare the new DLL with today's
+        shell: pwsh
+        run: python engine/verify.py old/libmpv-2.dll new/libmpv-2.dll verify --window
+      - name: The app's own tests and build, with the new DLL
+        if: always()
+        shell: pwsh
+        run: |
+          Copy-Item -Force new/libmpv-2.dll ${{ matrix.vendor }}/libmpv-2.dll
+          ./build.ps1 -Arch ${{ matrix.arch }} -Test
+      - name: Video plays without a GPU, and without vulkan-1.dll
+        if: always()
+        shell: pwsh
+        run: ./ci/play-without-gpu.ps1 -Arch ${{ matrix.arch }} -NoVulkan
+      - name: Notices for the Rust libraries in nbv.exe
+        shell: pwsh
+        run: python packaging/crate-notices.py ${{ matrix.target }} verify/NOTICES-nbv.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-${{ matrix.arch }}
+          path: |
+            verify/*.png
+            verify/export-*
+            verify/NOTICES-nbv.txt
+            ${{ runner.temp }}/window*.png*
+          if-no-files-found: ignore
