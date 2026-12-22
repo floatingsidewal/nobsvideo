@@ -94,7 +94,9 @@ libvpx() {
 opus() {
   # Opus asks git for its version; an archive has to state it in a file.
   echo "PACKAGE_VERSION=\"$(version opus)\"" > "$SRC/opus/package_version"
-  meson_lib opus -Drtcd=enabled -Dintrinsics=enabled -Dextra-programs=disabled -Dtests=disabled -Ddocs=disabled
+  # It can't ask an ARM PC what it supports with this compiler, so there it uses
+  # what they all have (NEON).
+  meson_lib opus -Drtcd=$([ "$ARCH" = x64 ] && echo enabled || echo disabled) -Dintrinsics=enabled -Dextra-programs=disabled -Dtests=disabled -Ddocs=disabled
 }
 lame() { configure_lib lame --disable-decoder --disable-frontend --disable-gtktest; }
 dav1d() { meson_lib dav1d -Denable_tools=false -Denable_tests=false; }
