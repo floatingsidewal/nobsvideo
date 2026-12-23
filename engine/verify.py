@@ -8,7 +8,7 @@ Both then decode every clip, and each decoded frame must be identical.
 --window also draws in a real window, as the Explorer preview does.
 Prints a report, and exits with 1 if anything the app needs got worse.
 """
-import concurrent.futures as cf, ctypes as C, json, os, pathlib, statistics, struct, subprocess, sys, time
+import concurrent.futures as cf, ctypes as C, hashlib, json, os, pathlib, statistics, struct, subprocess, sys, time, urllib.request
 
 ME = str(pathlib.Path(__file__).resolve())
 SRC = "av://lavfi:testsrc2=duration=1:size=640x360:rate=25"
@@ -21,9 +21,9 @@ CLIPS = [
     ("hevc.mkv", "libx265", "eac3", "yuv420p"), ("hevc-10bit.mp4", "libx265", "aac", "yuv420p10le"),
     ("av1.mp4", "libsvtav1", "libopus", "yuv420p"), ("av1-10bit.webm", "libsvtav1", "libopus", "yuv420p10le"),
     ("vp9.webm", "libvpx-vp9", "libopus", "yuv420p"), ("vp8.webm", "libvpx", "libvorbis", "yuv420p"),
-    ("theora.ogv", "libtheora", "libvorbis", "yuv420p"), ("prores.mov", "prores_ks", "pcm_s16le", "yuv422p10le"),
+    ("prores.mov", "prores_ks", "pcm_s16le", "yuv422p10le"),
     ("mpeg1.mpg", "mpeg1video", "mp2", "yuv420p"), ("mpeg2.ts", "mpeg2video", "mp2", "yuv420p"),
-    ("mpeg2.vob", "mpeg2video", "ac3", "yuv420p"), ("h264.mxf", "libx264", None, "yuv420p"),
+    ("mpeg2.vob", "mpeg2video", "ac3", "yuv420p"),
     ("mpeg4.avi", "mpeg4", "libmp3lame", "yuv420p"), ("wmv2.wmv", "wmv2", "wmav2", "yuv420p"),
     ("wmv1.asf", "wmv1", "wmav1", "yuv420p"), ("flv1.flv", "flv", "libmp3lame", "yuv420p"),
     ("rv20.rm", "rv20", "ac3", "yuv420p"), ("mjpeg.avi", "mjpeg", "pcm_s16le", "yuv420p"),
@@ -32,6 +32,20 @@ CLIPS = [
     ("hevc.hevc", "libx265", None, "yuv420p"), ("vp9.ivf", "libvpx-vp9", None, "yuv420p"),
     ("mpeg2.m2v", "mpeg2video", None, "yuv420p"), ("dv.dv", "dvvideo", "pcm_s16le", "yuv411p"),
 ]
+# Real files in formats that the old DLL can't write: FFmpeg's own test files.
+SAMPLES_AT = "https://fate-suite.ffmpeg.org/"
+SAMPLES = {
+    "vp3/offset_test.ogv": "83ba8d258cc3a1715be473925faf757469f67d2e29a553cf6d5a521488393f3e",
+    "vp3/coeff_level64.mkv": "759ddbf18c0078c032e578ea8baac59f4b286296f31f118fb42682d5f7843348",
+    "real/spygames-2MB.rmvb": "e9904307a07c84be11b7e4f35693f9ae8f62867078160f89798599439433d3b7",
+    "real/G2_with_SVT_320_240.rm": "74fec239cbaef85e7ea252ac747684c31e74dfd0fb5b44c9479642155904afe1",
+    "mxf/C0023S01.mxf": "1640597fafca06615c2f2bc5393d6c4ab4a34f01d5c3d49732eddc32d1861f93",
+    "vc1/SA00040.vc1": "898035e63cfe0ddb1cc2c8749d7dafdfcc1b12fe5dac7e5b65941e6c4e41c860",
+    "wmv8/wmv_drm.wmv": "a2eaeef08e74029eeaf071e7e669330fbc5d2cab8bfcb18445df58e915480b45",
+    "flash-vp6/clip1024.flv": "f61d4a1696000cbb6d1e6a8bd7e4682656da3ad017c49fd6d7c47a7f28d8aefe",
+    "svq3/Vertical400kbit.sorenson3.mov": "2231f6e48999d9734aa74d9d70515a16a248013008e4921a66367e8a2467de78",
+    "msmpeg4v1/mpg4.avi": "b410cdbb97c64f2ecf75ace0dc6a7fd941411283bc0972f7cc0cd745d4d3939a",
+}
 ENC_OPTS = {"dnxhd": "profile=dnxhr_sq", "mjpeg": "strict=-1"}
 SIZE = {"dnxhd": "1280x720", "dvvideo": "720x480:rate=30000/1001", "rv20": "352x288", "libsvtav1": "640x360:rate=25"}
 # The options in src/formats.rs.
@@ -242,6 +256,21 @@ def main():
     print(f"clips made: {len(made)} of {len(CLIPS)}; not made: {sorted(set(jobs) - set(made))}")
     check(len(made) >= 26, "enough clips to compare")
 
+    def sample(path):
+        q = urllib.request.Request(SAMPLES_AT + path, headers={"User-Agent": "curl/8"})
+        data = urllib.request.urlopen(q, timeout=60).read()
+        if hashlib.sha256(data).hexdigest() != SAMPLES[path]:
+            raise RuntimeError("wrong SHA-256")
+        name = path.split("/")[-1]
+        pathlib.Path(f(name)).write_bytes(data)
+        return name
+
+    for path, x in {p: pool.submit(sample, p) for p in SAMPLES}.items():
+        try:
+            made.append(x.result())
+        except Exception as e:
+            check(False, f"sample {path}: {e}")
+
     # Decode every frame with both.
     raw = {"of": "framemd5", "ovc": "rawvideo", "aid": "no", "sid": "no", "hwdec": "no"}
     snd = {"of": "framemd5", "oac": "pcm_s16le", "vid": "no", "sid": "no"}
@@ -259,7 +288,7 @@ def main():
         err = err or done[n, "new", "v"][1]
         check(bool(va) and va == vb and not err, f"{n}: {len(vb)} of {len(va)} frames, {'identical' if va == vb else 'DIFFERENT'}"
               + (f", {info['video-format']}/{info['audio-codec-name']}, {info['file-format']}" if info else "") + (f" [{err}]" if err else ""))
-        if next(c for c in CLIPS if c[0] == n)[2]:
+        if next((c[2] for c in CLIPS if c[0] == n), info and info["audio-codec-name"]):
             total = lambda l: sum(int(x.split(",")[3]) for x in l)
             sa, sb = total(lines(f(n + ".old.a"))), total(lines(f(n + ".new.a")))
             if not (sa and abs(sa - sb) < sa * 0.02):

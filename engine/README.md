@@ -43,9 +43,11 @@ still play).
 ## How it is checked
 
 [verify.py](verify.py) compares the DLL with the one it replaces: the same mpv
-functions, no file needed that isn't part of Windows, every frame of a set of
+functions, no file needed that isn't part of Windows, every frame of about 40
 clips identical, all exports, subtitles, start-up time, and drawing in a window on
 a machine with no GPU. Then the app's own tests run against it.
+Hardware decoding isn't covered, because GitHub's machines have no GPU: check it on
+a real PC before a release.
 
 ## Building it by hand
 
