@@ -141,7 +141,7 @@ impl IPreviewHandler_Impl for Handler_Impl {
             ("audio-client-name", "NoBSVideo preview"),
         ])
         .map_err(|_| windows::core::Error::from(E_FAIL))?;
-        mpv.command(&["loadfile", &path]).map_err(|_| windows::core::Error::from(E_FAIL))?;
+        mpv.load(std::path::Path::new(&path));
         s.mpv = Some(mpv);
         Ok(())
     }

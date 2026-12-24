@@ -9,12 +9,26 @@ pub const VIDEO_EXTS: &[&str] = &[
     "dv", "y4m", "ivf", "mp4v", "wm", "qt", "hevc", "h264", "h265", "av1", "nut",
 ];
 
+/// H.264 in yuv420p, which is what plays everywhere, needs an even width and
+/// height. The crop drops the last column or row of an odd one, without scaling,
+/// and lets even sizes through unchanged.
+const MP4_VF: &str = "format=yuv420p,lavfi=[crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0]";
+
 /// Extensions PowerToys Peek plays itself (Peek.FilePreviewer VideoPreviewer).
 /// For everything else Peek asks a shell preview handler, which nbv provides.
 pub const PEEK_NATIVE: &[&str] = &[
     "mp4", "3g2", "3gp", "3gp2", "3gpp", "asf", "avi", "m2t", "m2ts", "m4v", "mkv", "mov", "mp4v", "mts", "wm", "wmv",
     "webm",
 ];
+
+/// Formats with no index of where their pictures start: transport and program
+/// streams, and bare video.
+const NO_INDEX: &[&str] =
+    &["ts", "mts", "m2ts", "m2t", "mpg", "mpeg", "mpe", "vob", "m1v", "m2v", "hevc", "h264", "h265"];
+
+pub fn has_no_index(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| NO_INDEX.contains(&e.to_ascii_lowercase().as_str()))
+}
 
 pub fn is_video(p: &Path) -> bool {
     p.extension()
@@ -76,7 +90,7 @@ impl Export {
             Export::Mp4 => vec![
                 ("ovc", "libx264"),
                 ("ovcopts", "crf=20,preset=veryfast"),
-                ("vf", "format=yuv420p"),
+                ("vf", MP4_VF),
                 ("oac", "aac"),
                 ("oacopts", "b=160k"),
                 ("ofopts", "movflags=+faststart"),

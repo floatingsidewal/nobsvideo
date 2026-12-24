@@ -167,6 +167,111 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A one-second H.264 clip of exactly `w`x`h`, with pixels of shape `sar`.
+    /// yuv444p, because that is the H.264 that can have an odd size.
+    fn clip(out: &Path, w: u32, h: u32, sar: &str) {
+        let src = format!("av://lavfi:testsrc=duration=1:size={w}x{h}:rate=25,setsar={sar}");
+        let extra = [("vf", "format=yuv444p"), ("ovcopts", "crf=10,preset=veryfast")];
+        encode(&src, out, Export::Mp4, &extra, &AtomicU32::new(0), &AtomicBool::new(false)).expect("clip");
+    }
+
+    /// Marks an MP4 as turned 90 degrees, the way phones do: a rotation matrix
+    /// in the track header.
+    fn turn(mp4: &Path) {
+        let mut d = std::fs::read(mp4).unwrap();
+        let tkhd = d.windows(4).position(|b| b == b"tkhd").unwrap();
+        let times = if d[tkhd + 4] == 0 { 20 } else { 32 };
+        let m = tkhd + 8 + times + 16;
+        let height = u32::from_be_bytes(d[m + 40..m + 44].try_into().unwrap());
+        let matrix = [0, 0x10000, 0, 0xFFFF0000, 0, 0, height, 0, 0x40000000u32];
+        for (i, v) in matrix.iter().enumerate() {
+            d[m + i * 4..m + i * 4 + 4].copy_from_slice(&v.to_be_bytes());
+        }
+        std::fs::write(mp4, d).unwrap();
+    }
+
+    /// Width, height, pixel shape and rotation, as the player sees them.
+    fn shape(f: &Path) -> (i64, i64, f64, i64) {
+        let opts = [("vo", "null"), ("ao", "null"), ("terminal", "no"), ("config", "no"), ("pause", "yes")];
+        let m = Mpv::new(&opts).unwrap();
+        m.command(&["loadfile", &f.display().to_string()]).unwrap();
+        for _ in 0..500 {
+            // These exist only once a frame has been decoded.
+            if let (Some(w), Some(h), Some(par), Some(rot)) = (
+                m.get_i64("video-params/w"),
+                m.get_i64("video-params/h"),
+                m.get_f64("video-params/par"),
+                m.get_i64("video-params/rotate"),
+            ) {
+                return (w, h, par, rot);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("{} did not open", f.display());
+    }
+
+    fn export_mp4(src: &Path) -> PathBuf {
+        let job = start(src, Export::Mp4, || {});
+        loop {
+            if let Some(r) = job.take_result() {
+                return r.unwrap_or_else(|e| panic!("{}: {e}", src.display()));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// H.264 can't have an odd width or height here, so MP4 export trims the
+    /// odd column or row. The pixels must keep their shape.
+    #[test]
+    #[ignore]
+    fn mp4_export_takes_odd_sizes() {
+        let d = std::env::temp_dir().join(format!("nbv-odd-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for (w, h) in [(321, 180), (320, 181), (321, 181)] {
+            for sar in ["1", "4/3"] {
+                for turned in [false, true] {
+                    let src = d.join(format!("{w}x{h}-{}-{turned}.mp4", sar.replace('/', "_")));
+                    clip(&src, w, h, sar);
+                    if turned {
+                        turn(&src);
+                    }
+                    let (sw, sh, spar, srot) = shape(&src);
+                    assert_eq!((sw, sh, srot), (w as i64, h as i64, if turned { 90 } else { 0 }), "test clip");
+                    let (ow, oh, opar, orot) = shape(&export_mp4(&src));
+                    println!("{w}x{h} sar {sar} turned {turned} -> {ow}x{oh} par {opar:.4}");
+                    let (w, h) = if turned { (180, 320) } else { (320, 180) };
+                    assert_eq!((ow, oh, orot), (w, h, 0));
+                    assert!((opar - spar).abs() < 0.002, "pixel shape went from {spar} to {opar}");
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A video with even sides must come out exactly as it would without the
+    /// odd-size handling, to the byte.
+    #[test]
+    #[ignore]
+    fn mp4_export_leaves_even_sizes_alone() {
+        let d = std::env::temp_dir().join(format!("nbv-even-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for sar in ["1", "4/3"] {
+            for turned in [false, true] {
+                let src = d.join(format!("{}-{turned}.mp4", sar.replace('/', "_")));
+                clip(&src, 320, 180, sar);
+                if turned {
+                    turn(&src);
+                }
+                let plain = d.join("plain.mp4");
+                let (p, c) = (AtomicU32::new(0), AtomicBool::new(false));
+                encode(&src.display().to_string(), &plain, Export::Mp4, &[("vf", "format=yuv420p")], &p, &c).unwrap();
+                let out = export_mp4(&src);
+                assert!(std::fs::read(&out).unwrap() == std::fs::read(&plain).unwrap(), "sar {sar} turned {turned}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// Writes short clips in a spread of codecs and containers, then checks
     /// the player opens each one and finds its video track.
     #[test]
