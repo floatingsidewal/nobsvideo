@@ -17,6 +17,8 @@ pub const FORMAT_DOUBLE: c_int = 5;
 pub const EVENT_SHUTDOWN: c_int = 1;
 pub const EVENT_END_FILE: c_int = 7;
 pub const EVENT_FILE_LOADED: c_int = 8;
+pub const EVENT_PLAYBACK_RESTART: c_int = 21;
+pub const EVENT_PROPERTY_CHANGE: c_int = 22;
 
 pub const END_EOF: c_int = 0;
 pub const END_ERROR: c_int = 4;
@@ -44,6 +46,13 @@ pub struct RawEvent {
 struct RawEndFile {
     reason: c_int,
     error: c_int,
+}
+
+#[repr(C)]
+struct RawProperty {
+    name: *const c_char,
+    format: c_int,
+    data: *mut c_void,
 }
 
 #[repr(C)]
@@ -78,8 +87,8 @@ struct Api {
     set_option_string: unsafe extern "C" fn(Handle, *const c_char, *const c_char) -> c_int,
     command: unsafe extern "C" fn(Handle, *mut *const c_char) -> c_int,
     command_async: unsafe extern "C" fn(Handle, u64, *mut *const c_char) -> c_int,
-    set_property: unsafe extern "C" fn(Handle, *const c_char, c_int, *mut c_void) -> c_int,
     get_property: unsafe extern "C" fn(Handle, *const c_char, c_int, *mut c_void) -> c_int,
+    observe_property: unsafe extern "C" fn(Handle, u64, *const c_char, c_int) -> c_int,
     free: unsafe extern "C" fn(*mut c_void),
     wait_event: unsafe extern "C" fn(Handle, f64) -> *mut RawEvent,
     set_wakeup_callback: unsafe extern "C" fn(Handle, Option<Wakeup>, *mut c_void),
@@ -149,8 +158,8 @@ fn load() -> std::result::Result<Api, String> {
         set_option_string: sym!("mpv_set_option_string"),
         command: sym!("mpv_command"),
         command_async: sym!("mpv_command_async"),
-        set_property: sym!("mpv_set_property"),
         get_property: sym!("mpv_get_property"),
+        observe_property: sym!("mpv_observe_property"),
         free: sym!("mpv_free"),
         wait_event: sym!("mpv_wait_event"),
         set_wakeup_callback: sym!("mpv_set_wakeup_callback"),
@@ -218,7 +227,21 @@ pub enum Event {
     FileLoaded,
     /// Playback of a file ended. `error` is set when it could not be played.
     EndFile { eof: bool, error: Option<String> },
+    /// The first picture or sound after opening a file or seeking is out.
+    Restarted,
+    /// A watched property (`Mpv::observe`) has a new value.
+    Changed { name: String, value: Value },
     Shutdown,
+}
+
+/// The value of a watched property.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    /// It has none just now, like the length when no file is open.
+    None,
+    Flag(bool),
+    Num(f64),
+    Text(String),
 }
 
 /// One mpv player instance.
@@ -268,28 +291,23 @@ impl Mpv {
         unsafe { (a.command_async)(self.h, 0, ptrs.as_mut_ptr()) };
     }
 
-    pub fn set_str(&self, k: &str, v: &str) -> Result<()> {
-        let a = api()?;
-        let k2 = cstr(k);
-        let v2 = cstr(v);
-        let mut p = v2.as_ptr();
-        check(unsafe { (a.set_property)(self.h, k2.as_ptr(), FORMAT_STRING, &mut p as *mut _ as *mut c_void) }, k)
+    /// Sets a property without waiting for it to happen.
+    pub fn set(&self, k: &str, v: &str) {
+        self.command_async(&["set", k, v]);
     }
 
-    pub fn set_flag(&self, k: &str, v: bool) {
-        if let Ok(a) = api() {
-            let k2 = cstr(k);
-            let mut f: c_int = v as c_int;
-            unsafe { (a.set_property)(self.h, k2.as_ptr(), FORMAT_FLAG, &mut f as *mut _ as *mut c_void) };
-        }
-    }
-
-    pub fn set_f64(&self, k: &str, v: f64) {
-        if let Ok(a) = api() {
-            let k2 = cstr(k);
-            let mut f = v;
-            unsafe { (a.set_property)(self.h, k2.as_ptr(), FORMAT_DOUBLE, &mut f as *mut _ as *mut c_void) };
-        }
+    /// Sends `Event::Changed` for `name` now and whenever it changes. `kind`
+    /// says what sort of value to send it as.
+    pub fn observe(&self, name: &str, kind: &Value) {
+        let Ok(a) = api() else { return };
+        let format = match kind {
+            Value::None => return,
+            Value::Flag(_) => FORMAT_FLAG,
+            Value::Num(_) => FORMAT_DOUBLE,
+            Value::Text(_) => FORMAT_STRING,
+        };
+        let name = cstr(name);
+        unsafe { (a.observe_property)(self.h, 0, name.as_ptr(), format) };
     }
 
     pub fn get_f64(&self, k: &str) -> Option<f64> {
@@ -306,14 +324,6 @@ impl Mpv {
         let mut v = 0i64;
         let r = unsafe { (a.get_property)(self.h, k2.as_ptr(), FORMAT_INT64, &mut v as *mut _ as *mut c_void) };
         (r >= 0).then_some(v)
-    }
-
-    pub fn get_flag(&self, k: &str) -> Option<bool> {
-        let a = api().ok()?;
-        let k2 = cstr(k);
-        let mut v: c_int = 0;
-        let r = unsafe { (a.get_property)(self.h, k2.as_ptr(), FORMAT_FLAG, &mut v as *mut _ as *mut c_void) };
-        (r >= 0).then_some(v != 0)
     }
 
     pub fn get_str(&self, k: &str) -> Option<String> {
@@ -338,6 +348,20 @@ impl Mpv {
                 0 => return None,
                 EVENT_SHUTDOWN => return Some(Event::Shutdown),
                 EVENT_FILE_LOADED => return Some(Event::FileLoaded),
+                EVENT_PLAYBACK_RESTART => return Some(Event::Restarted),
+                EVENT_PROPERTY_CHANGE => {
+                    let p = unsafe { &*(ev.data as *const RawProperty) };
+                    let name = unsafe { CStr::from_ptr(p.name) }.to_string_lossy().into_owned();
+                    let value = unsafe {
+                        match p.format {
+                            FORMAT_FLAG => Value::Flag(*(p.data as *const c_int) != 0),
+                            FORMAT_DOUBLE => Value::Num(*(p.data as *const f64)),
+                            FORMAT_STRING => Value::Text(CStr::from_ptr(*(p.data as *const *const c_char)).to_string_lossy().into_owned()),
+                            _ => Value::None,
+                        }
+                    };
+                    return Some(Event::Changed { name, value });
+                }
                 EVENT_END_FILE => {
                     let ef = unsafe { &*(ev.data as *const RawEndFile) };
                     let error = (ef.reason == END_ERROR).then(|| {

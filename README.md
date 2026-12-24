@@ -103,8 +103,9 @@ around the way you watch things, and keep the licence notice with it. Whatever y
 change, a new key, a new export button, the [build](#build) is one command.
 
 **The download is a different matter, so let me be plain.** It includes `libmpv-2.dll`,
-the engine that plays the video, and that build of it is **GPL**. So the download as a
-whole is distributed under the GPL, even though my own code is MIT. In practice:
+the engine that plays the video, and that build of it is **GPL, version 3 or later**. So
+the download as a whole is distributed under the GPL, even though my own code is MIT. In
+practice:
 
 - **Using it** costs nothing and asks nothing of you.
 - **Taking my source code** for something else: MIT, go ahead.
@@ -169,8 +170,8 @@ It isn't on winget yet.
 doesn't let apps make themselves the default, which is fine by me. Registering, for your
 user only:
 
-- copies `nbv.exe` and `libmpv-2.dll` to `%LOCALAPPDATA%\Programs\NoBSVideo` (previous
-  copies are kept as `.old`);
+- copies `nbv.exe`, the DLLs next to it and their licences to
+  `%LOCALAPPDATA%\Programs\NoBSVideo` (previous copies are kept as `.old`);
 - adds NoBSVideo to **Open with** and to Windows' list of default apps;
 - adds the **Convert with NoBSVideo** menu in Explorer. On Windows 11 it's under *Show
   more options*;
@@ -227,12 +228,11 @@ sending you off to find codecs.
 - It exports the whole video. There's no trimming yet.
 - No buttons to choose a subtitle or audio track. You get the ones the player picks.
 - One export at a time.
-- MP4 export fails if the video's width or height is an odd number of pixels, which some
-  screen recordings have. WEBM and GIF work.
+- If the video's width or height is an odd number of pixels, which some screen recordings
+  have, MP4 export trims one column or row to make it even.
+- A video that is both rotated and has non-square pixels, which is rare, exports in the
+  wrong shape: stretched or squashed. It plays correctly.
 - It doesn't remember the volume, or where you stopped watching.
-- On a PC with no graphics driver at all, such as a virtual machine, run it from the folder
-  you unzipped. The copy that **Register locally** makes leaves out `vulkan-1.dll`, so
-  there it can't start the video engine. Copying that file over by hand fixes it.
 - The exe isn't code-signed yet.
 
 ## Build
@@ -252,6 +252,6 @@ Actions; see [RELEASING.md](RELEASING.md).
 
 ## Licence
 
-My code is [MIT](LICENSE). The bundled libmpv is GPL, so the download as a whole is
-distributed under the GPL. The Vulkan loader is Apache-2.0. Details are in
-[THIRD-PARTY.md](THIRD-PARTY.md).
+My code is [MIT](LICENSE). The bundled libmpv is GPL version 3 or later, so the download
+as a whole is distributed under that licence. The Vulkan loader is Apache-2.0. Details are
+in [THIRD-PARTY.md](THIRD-PARTY.md).

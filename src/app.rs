@@ -6,6 +6,7 @@ use crate::export::{self, Job};
 use crate::formats::{self, Export};
 use crate::icons::{self, Icon};
 use crate::mpv::{self, Event, GlRenderer, Mpv, SwRenderer};
+use crate::player::{self, Playback, Player};
 use crate::{appicon, register};
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Color32, CornerRadius, CursorIcon, FontFamily, FontId, Key, Layout, Margin, Rect,
@@ -56,6 +57,15 @@ enum Renderer {
     Sw(SwRenderer),
 }
 
+/// What a surface owes the window besides each new picture from mpv.
+#[derive(Default)]
+struct Show {
+    /// Another file is opening: show nothing until it has a picture.
+    blank: bool,
+    /// Draw mpv's current picture again, in case it was never drawn.
+    again: bool,
+}
+
 /// The no-GPU side: mpv draws each frame with the CPU into `buf`, which goes
 /// up to egui as an ordinary texture. Works with any egui renderer.
 struct Soft {
@@ -63,7 +73,7 @@ struct Soft {
     buf: Vec<u8>,
     size: [usize; 2],
     tex: Option<TextureHandle>,
-    fresh: bool,
+    show: Show,
     /// Frames mpv has drawn into `buf`.
     frames: u64,
 }
@@ -79,8 +89,9 @@ impl Soft {
         let w = ((px.x * scale) as usize / 16 * 16).max(16);
         let h = ((px.y * scale) as usize).max(16);
         let resized = self.size != [w, h];
-        if self.renderer.update() || resized || self.fresh {
-            self.fresh = false;
+        let new = self.renderer.update();
+        self.show.blank &= !new;
+        if new || resized || std::mem::take(&mut self.show.again) {
             self.size = [w, h];
             self.buf.resize(w * h * 4, 0);
             self.renderer.render(&mut self.buf, w, h);
@@ -94,7 +105,7 @@ impl Soft {
                 None => self.tex = Some(ctx.load_texture("video", img, TextureOptions::LINEAR)),
             }
         }
-        if let Some(t) = &self.tex {
+        if let Some(t) = &self.tex && !self.show.blank {
             painter.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
     }
@@ -108,6 +119,7 @@ struct Surface {
     fbo: Option<glow::Framebuffer>,
     tex: Option<glow::Texture>,
     size: (i32, i32),
+    show: Show,
 }
 
 impl Surface {
@@ -148,8 +160,14 @@ impl Surface {
             }
             let fbo = self.fbo.unwrap();
             let r = self.renderer.as_ref().unwrap();
-            if r.update() || resized {
+            let new = r.update();
+            self.show.blank &= !new;
+            if new || resized || std::mem::take(&mut self.show.again) {
                 r.render(fbo.0.get(), w, h, false);
+            }
+            if self.show.blank {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                return;
             }
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(fbo));
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, None);
@@ -200,21 +218,9 @@ struct Info {
     h: i64,
 }
 
-#[derive(Default)]
-struct Playback {
-    pos: f64,
-    dur: f64,
-    paused: bool,
-    volume: f64,
-    muted: bool,
-    speed: f64,
-    looping: bool,
-    has_video: bool,
-}
-
 pub struct App {
     ctx: egui::Context,
-    mpv: Option<Arc<Mpv>>,
+    player: Option<Player>,
     surface: Arc<Mutex<Surface>>,
     /// Set instead of `surface` when there is no OpenGL: mpv draws with the CPU.
     soft: Option<Soft>,
@@ -222,7 +228,6 @@ pub struct App {
     path: Option<PathBuf>,
     folder: Vec<PathBuf>,
     idx: usize,
-    play: Playback,
     file_error: Option<String>,
     info: Option<Info>,
     show_info: bool,
@@ -389,14 +394,13 @@ impl App {
         let mark = tex("mark", appicon::large());
         let mut app = App {
             ctx: ctx.clone(),
-            mpv: None,
+            player: None,
             surface: Arc::default(),
             soft: None,
             fatal: None,
             path: None,
             folder: Vec::new(),
             idx: 0,
-            play: Playback { volume: 100.0, speed: 1.0, ..Default::default() },
             file_error: None,
             info: None,
             show_info: false,
@@ -421,10 +425,10 @@ impl App {
                     }
                     Renderer::Sw(r) => {
                         r.on_update(Box::new(move || c.request_repaint()));
-                        app.soft = Some(Soft { renderer: r, buf: Vec::new(), size: [0, 0], tex: None, fresh: true, frames: 0 });
+                        app.soft = Some(Soft { renderer: r, buf: Vec::new(), size: [0, 0], tex: None, show: Show::default(), frames: 0 });
                     }
                 }
-                app.mpv = Some(Arc::new(m));
+                app.player = Some(Player::new(m));
             }
             Err(e) => app.fatal = Some(format!("{e:#}")),
         }
@@ -435,20 +439,7 @@ impl App {
     }
 
     fn start_player(cc: &eframe::CreationContext<'_>) -> anyhow::Result<(Mpv, Renderer)> {
-        let m = Mpv::new(&[
-            ("vo", "libmpv"),
-            ("hwdec", "auto-safe"),
-            ("keep-open", "yes"),
-            ("idle", "yes"),
-            ("terminal", "no"),
-            ("config", "no"),
-            ("load-scripts", "no"),
-            ("ytdl", "no"),
-            ("audio-client-name", "NoBSVideo"),
-            ("video-timing-offset", "0"),
-            ("screenshot-format", "png"),
-            ("volume-max", "150"),
-        ])?;
+        let m = Mpv::new(player::OPTIONS)?;
         let r = match cc.get_proc_address.clone() {
             Some(gpa) => Renderer::Gl(GlRenderer::new(&m, Box::new(move |name| gpa(name)))?),
             None => Renderer::Sw(SwRenderer::new(&m)?),
@@ -473,16 +464,11 @@ impl App {
     fn load(&mut self, path: PathBuf) {
         self.file_error = None;
         self.info = None;
-        self.play.pos = 0.0;
-        self.play.dur = 0.0;
-        self.play.has_video = false;
+        self.show(|s| s.blank = true);
         let title = format!("{} — NoBSVideo", formats::file_name(&path));
         self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
-        if let Some(m) = &self.mpv {
-            if let Err(e) = m.command(&["loadfile", &path.display().to_string()]) {
-                self.file_error = Some(e.to_string());
-            }
-            m.set_flag("pause", false);
+        if let Some(p) = &mut self.player {
+            p.load(&path);
         }
         self.path = Some(path);
     }
@@ -507,54 +493,79 @@ impl App {
         }
     }
 
+    /// mpv's state, or that of an idle player when there is none.
+    fn play(&self) -> &Playback {
+        static IDLE: Playback = Playback::new();
+        self.player.as_ref().map_or(&IDLE, |p| &p.state)
+    }
+
+    fn mpv(&self) -> Option<&Arc<Mpv>> {
+        self.player.as_ref().map(|p| &p.mpv)
+    }
+
+    /// Tells whichever surface is in use what to show.
+    fn show(&mut self, f: impl FnOnce(&mut Show)) {
+        match &mut self.soft {
+            Some(s) => f(&mut s.show),
+            None => f(&mut self.surface.lock().unwrap().show),
+        }
+    }
+
     fn cmd(&self, args: &[&str]) {
-        if let Some(m) = &self.mpv {
+        if let Some(m) = self.mpv() {
             m.command_async(args);
         }
     }
 
     fn toggle_pause(&mut self) {
-        if let Some(m) = &self.mpv {
-            // At the end, play starts over.
-            if self.play.paused && self.play.dur > 0.0 && self.play.pos >= self.play.dur - 0.05 {
-                m.command_async(&["seek", "0", "absolute"]);
-            }
-            m.set_flag("pause", !self.play.paused);
-            self.play.paused = !self.play.paused;
+        if let Some(p) = &mut self.player {
+            p.toggle_pause();
         }
     }
 
     fn seek_rel(&self, secs: f64) {
-        self.cmd(&["seek", &format!("{secs}"), "relative+exact"]);
+        if let Some(p) = &self.player {
+            p.seek_by(secs);
+        }
+    }
+
+    fn seek_to(&self, secs: f64, how: &str) {
+        if let Some(p) = &self.player {
+            p.seek_to(secs, how);
+        }
     }
 
     fn set_volume(&mut self, v: f64) {
-        let v = v.clamp(0.0, 150.0);
-        self.play.volume = v;
-        if let Some(m) = &self.mpv {
-            m.set_f64("volume", v);
-            if self.play.muted {
-                m.set_flag("mute", false);
+        if let Some(p) = &mut self.player {
+            // Kept here too, so several steps in one frame add up.
+            p.state.volume = v.clamp(0.0, 150.0);
+            p.mpv.set("volume", &p.state.volume.to_string());
+            if p.state.muted {
+                p.mpv.set("mute", "no");
             }
         }
     }
 
+    fn toggle_mute(&self) {
+        self.cmd(&["cycle", "mute"]);
+    }
+
     fn set_speed(&mut self, s: f64) {
-        self.play.speed = s;
-        if let Some(m) = &self.mpv {
-            m.set_f64("speed", s);
+        if let Some(p) = &mut self.player {
+            p.state.speed = s;
+            p.mpv.set("speed", &s.to_string());
         }
     }
 
     fn speed_step(&mut self, dir: i32) {
-        let i = SPEEDS.iter().position(|&s| (s - self.play.speed).abs() < 1e-6).unwrap_or(3) as i32;
+        let i = SPEEDS.iter().position(|&s| (s - self.play().speed).abs() < 1e-6).unwrap_or(3) as i32;
         let j = (i + dir).clamp(0, SPEEDS.len() as i32 - 1) as usize;
         self.set_speed(SPEEDS[j]);
     }
 
     fn toggle_loop(&mut self) {
-        if let Some(m) = &self.mpv {
-            let _ = m.set_str("loop-file", if self.play.looping { "no" } else { "inf" });
+        if let Some(m) = self.mpv() {
+            m.set("loop-file", if self.play().looping { "no" } else { "inf" });
         }
     }
 
@@ -573,12 +584,12 @@ impl App {
     }
 
     fn snapshot(&mut self) {
-        let (Some(m), Some(p)) = (&self.mpv, &self.path) else { return };
-        if !self.play.has_video {
+        let (Some(m), Some(p)) = (self.mpv().cloned(), self.path.clone()) else { return };
+        if !self.play().has_video {
             return;
         }
         let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let t = mpv::fmt_time(self.play.pos).replace(':', "-");
+        let t = mpv::fmt_time(self.play().pos).replace(':', "-");
         let out = formats::unique_out(&p.with_file_name(format!("{stem} {t}.png")), "png");
         match m.command(&["screenshot-to-file", &out.display().to_string(), "video"]) {
             Ok(()) => self.toast(format!("Saved frame {}", formats::file_name(&out)), Some(out), false),
@@ -590,7 +601,7 @@ impl App {
         let Some(p) = self.path.clone() else { return };
         // The player holds the file open; let go of it before moving it.
         self.cmd(&["stop"]);
-        if let Some(m) = &self.mpv {
+        if let Some(m) = self.mpv() {
             let _ = m.command(&["stop"]);
         }
         match trash::delete(&p) {
@@ -614,7 +625,7 @@ impl App {
     }
 
     fn read_info(&self) -> Option<Info> {
-        let m = self.mpv.as_ref()?;
+        let m = self.mpv()?;
         let p = self.path.as_ref()?;
         let mut rows = vec![("File", formats::file_name(p))];
         if let Ok(md) = std::fs::metadata(p) {
@@ -652,12 +663,18 @@ impl App {
     }
 
     fn poll(&mut self) {
-        let Some(m) = self.mpv.clone() else { return };
-        while let Some(ev) = m.next_event(0.0) {
+        let Some(player) = &mut self.player else { return };
+        for ev in player.poll() {
             match ev {
                 Event::FileLoaded => {
                     self.file_error = None;
                     self.info = None;
+                }
+                Event::Restarted => {
+                    self.show(|s| *s = Show { blank: false, again: true });
+                    if self.info.is_none() {
+                        self.info = self.read_info();
+                    }
                 }
                 Event::EndFile { error: Some(e), .. } => {
                     self.file_error = Some(format!("Couldn't play this file: {e}"));
@@ -665,19 +682,8 @@ impl App {
                 _ => {}
             }
         }
-        self.play.pos = m.get_f64("time-pos").unwrap_or(0.0);
-        self.play.dur = m.get_f64("duration").unwrap_or(0.0);
-        self.play.paused = m.get_flag("pause").unwrap_or(false);
-        self.play.volume = m.get_f64("volume").unwrap_or(100.0);
-        self.play.muted = m.get_flag("mute").unwrap_or(false);
-        self.play.speed = m.get_f64("speed").unwrap_or(1.0);
-        self.play.looping = m.get_str("loop-file").map(|s| s != "no").unwrap_or(false);
-        self.play.has_video = m.get_str("video-format").is_some();
-        if self.info.is_none() && self.play.dur > 0.0 {
-            self.info = self.read_info();
-        }
         // Frames drive repaints for video; audio-only files still need a ticking clock.
-        if self.path.is_some() && !self.play.paused {
+        if self.path.is_some() && !self.play().paused {
             self.ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
 
@@ -717,14 +723,10 @@ impl App {
                 Key::L if has => self.seek_rel(10.0),
                 Key::Comma if has => self.cmd(&["frame-back-step"]),
                 Key::Period if has => self.cmd(&["frame-step"]),
-                Key::Home if has => self.cmd(&["seek", "0", "absolute"]),
-                Key::ArrowUp => self.set_volume(self.play.volume + 5.0),
-                Key::ArrowDown => self.set_volume(self.play.volume - 5.0),
-                Key::M => {
-                    if let Some(m) = &self.mpv {
-                        m.set_flag("mute", !self.play.muted);
-                    }
-                }
+                Key::Home if has => self.seek_to(0.0, "exact"),
+                Key::ArrowUp => self.set_volume(self.play().volume + 5.0),
+                Key::ArrowDown => self.set_volume(self.play().volume - 5.0),
+                Key::M => self.toggle_mute(),
                 Key::PageDown | Key::N => self.step_file(1),
                 Key::PageUp | Key::P => self.step_file(-1),
                 Key::OpenBracket => self.speed_step(-1),
@@ -811,7 +813,7 @@ impl App {
     fn seek_bar(&mut self, ui: &mut egui::Ui) {
         let w = ui.available_width();
         let (rect, resp) = ui.allocate_exact_size(vec2(w, 18.0), Sense::click_and_drag());
-        let dur = self.play.dur;
+        let dur = self.play().dur;
         let enabled = dur > 0.0;
         let at = |x: f32| (((x - rect.left()) / rect.width()).clamp(0.0, 1.0) as f64) * dur;
         if enabled {
@@ -819,12 +821,12 @@ impl App {
                 if resp.dragged() || resp.drag_started() {
                     let t = at(p.x);
                     if self.drag_seek.map(|o| (o - t).abs() > 0.03).unwrap_or(true) {
-                        self.cmd(&["seek", &format!("{t}"), "absolute+keyframes"]);
+                        self.seek_to(t, "keyframes");
                     }
                     self.drag_seek = Some(t);
                 }
                 if resp.clicked() || resp.drag_stopped() {
-                    self.cmd(&["seek", &format!("{}", at(p.x)), "absolute+exact"]);
+                    self.seek_to(at(p.x), "exact");
                     self.drag_seek = None;
                 }
             }
@@ -833,7 +835,7 @@ impl App {
             }
         }
         let hot = enabled && (resp.hovered() || resp.dragged());
-        let shown = self.drag_seek.unwrap_or(self.play.pos);
+        let shown = self.drag_seek.unwrap_or(self.play().pos);
         let frac = if enabled { (shown / dur).clamp(0.0, 1.0) as f32 } else { 0.0 };
         let p = ui.painter();
         let track = Rect::from_center_size(rect.center(), vec2(rect.width(), if hot { 6.0 } else { 4.0 }));
@@ -859,7 +861,7 @@ impl App {
         let has = self.path.is_some();
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            let (icon, tip) = if self.play.paused { (Icon::Play, "Play (Space)") } else { (Icon::Pause, "Pause (Space)") };
+            let (icon, tip) = if self.play().paused { (Icon::Play, "Play (Space)") } else { (Icon::Pause, "Pause (Space)") };
             if icon_button(ui, icon, tip, false, has).clicked() {
                 self.toggle_pause();
             }
@@ -871,34 +873,32 @@ impl App {
                 self.step_file(1);
             }
             ui.add_space(6.0);
-            let t = format!("{} / {}", mpv::fmt_time(self.drag_seek.unwrap_or(self.play.pos)), mpv::fmt_time(self.play.dur));
+            let t = format!("{} / {}", mpv::fmt_time(self.drag_seek.unwrap_or(self.play().pos)), mpv::fmt_time(self.play().dur));
             ui.label(RichText::new(t).color(if has { TEXT } else { DIM }).font(FontId::monospace(13.0)));
             ui.add_space(6.0);
-            let (vi, vt) = if self.play.muted || self.play.volume < 0.5 { (Icon::Mute, "Unmute (M)") } else { (Icon::Volume, "Mute (M)") };
+            let (vi, vt) = if self.play().muted || self.play().volume < 0.5 { (Icon::Mute, "Unmute (M)") } else { (Icon::Volume, "Mute (M)") };
             if icon_button(ui, vi, vt, false, true).clicked() {
-                if let Some(m) = &self.mpv {
-                    m.set_flag("mute", !self.play.muted);
-                }
+                self.toggle_mute();
             }
-            let mut v = self.play.volume as f32;
+            let mut v = self.play().volume as f32;
             let r = ui.add(egui::Slider::new(&mut v, 0.0..=100.0).show_value(false)).on_hover_text(format!("Volume {v:.0}% (↑ ↓)"));
             if r.changed() {
                 self.set_volume(v as f64);
             }
             ui.add_space(4.0);
-            let sp = format!("{}×", format!("{:.2}", self.play.speed).trim_end_matches('0').trim_end_matches('.'));
+            let sp = format!("{}×", format!("{:.2}", self.play().speed).trim_end_matches('0').trim_end_matches('.'));
             let sr = ui
                 .add(egui::Button::new(RichText::new(sp).font(bold(12.5))).min_size(vec2(44.0, 30.0)).corner_radius(8))
                 .on_hover_text("Speed: click for faster, right-click for slower ([ ])");
             if sr.clicked() {
                 // 1 → 1.25 → 1.5 → 2 → back to 1
-                let i = SPEEDS.iter().position(|&s| (s - self.play.speed).abs() < 1e-6).unwrap_or(3);
+                let i = SPEEDS.iter().position(|&s| (s - self.play().speed).abs() < 1e-6).unwrap_or(3);
                 self.set_speed(if i >= 3 && i + 1 < SPEEDS.len() { SPEEDS[i + 1] } else { 1.0 });
             }
             if sr.secondary_clicked() {
                 self.speed_step(-1);
             }
-            if icon_button(ui, Icon::Loop, "Repeat (R)", self.play.looping, has).clicked() {
+            if icon_button(ui, Icon::Loop, "Repeat (R)", self.play().looping, has).clicked() {
                 self.toggle_loop();
             }
 
@@ -922,11 +922,11 @@ impl App {
                         job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
                 } else {
-                    if icon_button(ui, Icon::Camera, "Save this frame as PNG (S)", false, has && self.play.has_video).clicked() {
+                    if icon_button(ui, Icon::Camera, "Save this frame as PNG (S)", false, has && self.play().has_video).clicked() {
                         self.snapshot();
                     }
                     for f in Export::ALL.into_iter().rev() {
-                        let enabled = has && (f == Export::Mp3 || self.play.has_video);
+                        let enabled = has && (f == Export::Mp3 || self.play().has_video);
                         if fmt_chip(ui, f.label(), enabled).on_hover_text(format!("Save a .{} copy next to the original. {}", f.ext(), f.hint())).clicked() {
                             self.export(f);
                         }
@@ -968,21 +968,23 @@ impl App {
             return;
         }
 
-        if self.play.has_video && let Some(soft) = &mut self.soft {
+        // Also while a file opens: mpv waits for its first picture to be drawn.
+        let video = self.play().has_video || self.play().loading;
+        if video && let Some(soft) = &mut self.soft {
             soft.paint(&self.ctx, &p, rect);
-        } else if self.play.has_video {
+        } else if video {
             let s = self.surface.clone();
             let cb = egui_glow::CallbackFn::new(move |info, painter| {
                 s.lock().unwrap().draw(painter.gl(), info.viewport_in_pixels(), info.clip_rect_in_pixels());
             });
             ui.painter().add(egui::PaintCallback { rect, callback: Arc::new(cb) });
-        } else if self.file_error.is_none() && self.play.dur > 0.0 {
+        } else if self.file_error.is_none() && self.play().dur > 0.0 {
             p.text(rect.center(), Align2::CENTER_CENTER, "♪  audio only", bold(18.0), DIM);
         }
         if let Some(e) = &self.file_error {
             p.text(rect.center(), Align2::CENTER_CENTER, e, FontId::proportional(15.0), DANGER);
         }
-        if self.play.paused && self.play.dur > 0.0 && self.drag_seek.is_none() {
+        if self.play().paused && self.play().dur > 0.0 && self.drag_seek.is_none() {
             let c = rect.center();
             p.circle_filled(c, 34.0, Color32::from_black_alpha(150));
             icons::paint(&p, Rect::from_center_size(c + vec2(3.0, 0.0), vec2(34.0, 34.0)), Icon::Play, Color32::WHITE);
@@ -995,7 +997,7 @@ impl App {
         }
         let scroll = ui.input(|i| if resp.hovered() { i.smooth_scroll_delta.y } else { 0.0 });
         if scroll != 0.0 {
-            self.set_volume(self.play.volume + scroll as f64 * 0.1);
+            self.set_volume(self.play().volume + scroll as f64 * 0.1);
         }
     }
 
@@ -1113,8 +1115,8 @@ impl App {
                     "info" => self.show_info = true,
                     "help" => self.show_help = true,
                     "pause" => {
-                        if let Some(m) = &self.mpv {
-                            m.set_flag("pause", true);
+                        if let Some(m) = self.mpv() {
+                            m.set("pause", "yes");
                         }
                     }
                     "export" => self.export(Export::Gif),
@@ -1124,7 +1126,7 @@ impl App {
             }
         }
         if frame == at {
-            let player = match (&self.fatal, &self.mpv) {
+            let player = match (&self.fatal, &self.player) {
                 (Some(e), _) => format!("error: {e}"),
                 (None, Some(_)) => "ok".to_string(),
                 (None, None) => "none".to_string(),
@@ -1133,8 +1135,8 @@ impl App {
                 format!("player={player}"),
                 format!("drawing={}", if self.soft.is_some() { "cpu" } else { "gpu" }),
                 format!("cpu_frames={}", self.soft.as_ref().map_or(0, |s| s.frames)),
-                format!("has_video={}", self.play.has_video),
-                format!("position={:.2}", self.play.pos),
+                format!("has_video={}", self.play().has_video),
+                format!("position={:.2}", self.play().pos),
                 format!("vulkan={}", mpv::loaded_vulkan().unwrap_or_default()),
             ]
             .join("\n");
@@ -1186,7 +1188,7 @@ impl eframe::App for App {
             let ctx = self.ctx.clone();
             let screen = ctx.content_rect();
             let near_bottom = pointer.map(|p| p.y > screen.bottom() - 110.0).unwrap_or(false);
-            let show = !idle || near_bottom || self.play.paused || self.job.is_some();
+            let show = !idle || near_bottom || self.play().paused || self.job.is_some();
             if show {
                 egui::Area::new(egui::Id::unique("fs-bar"))
                     .anchor(Align2::CENTER_BOTTOM, vec2(0.0, 0.0))
@@ -1231,6 +1233,6 @@ impl eframe::App for App {
         s.renderer = None; // before the player itself goes away
         drop(s);
         self.soft = None;
-        self.mpv = None;
+        self.player = None;
     }
 }

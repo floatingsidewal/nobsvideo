@@ -3,3 +3,6 @@
 *.yaml text eol=lf
 *.rb text eol=lf
 *.plist text eol=lf
+# The GPL text ships exactly as gnu.org publishes it.
+packaging/LICENSE-GPL-3.0.txt -text
+tests/*.ts binary

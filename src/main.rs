@@ -8,6 +8,7 @@ mod formats;
 mod gpu;
 mod icons;
 mod mpv;
+mod player;
 #[cfg(windows)]
 mod preview;
 mod register;
