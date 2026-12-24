@@ -1,56 +1,38 @@
-# Fetches the pinned libmpv build (shinchiro/mpv-winbuild-cmake) for x64 or
-# arm64 into vendor\mpv (x64) or vendor\mpv-arm64, and checks its hash.
+# Fetches the pinned libmpv build (see engine/README.md) for x64 or arm64 into
+# vendor\mpv (x64) or vendor\mpv-arm64, and checks its hash.
 # Run from the repo root: pwsh ./fetch-mpv.ps1 [-Arch x64|arm64]
-# To move to a newer libmpv, change $Tag, $Git and both hashes below.
+# To move to a newer libmpv, change $Tag and both hashes below (RELEASING.md).
 param([ValidateSet('x64', 'arm64')][string]$Arch = 'x64')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-$Tag = '20261204'
-$Git = 'git-97f1d50712'
+$Tag = 'libmpv-20261224'
 $Pins = @{
-    x64   = @{ Name = "mpv-dev-x86_64-$Tag-$Git";  Sha256 = 'EAB23D8F7CCDC68E09C12372338A23FEE8E279E6F74DDCCC5B449CF2919AD201'; Dir = 'vendor\mpv' }
-    arm64 = @{ Name = "mpv-dev-aarch64-$Tag-$Git"; Sha256 = 'FEA8871269B75BB800F195173C20C1058D123719ED09E9E3634596C2835A9715'; Dir = 'vendor\mpv-arm64' }
+    x64   = @{ Sha256 = '7F80C524B759E0158A63816BF4861E6F015DA1F8690D91C9BA82106E11DFDD84'; Dir = 'vendor\mpv' }
+    arm64 = @{ Sha256 = '2B6DDB08875BAE9968E32BC744D4FCCB8A58C681709F0DFF62CE9456B8C2AE3A'; Dir = 'vendor\mpv-arm64' }
 }
-$Build = $Pins[$Arch].Name
+$Build = "$Tag-$Arch"
 $Sha256 = $Pins[$Arch].Sha256
-$Urls = @(
-    "https://github.com/floatingsidewal/nobsvideo/releases/download/libmpv-$Tag/$Build.7z",
-    "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/$Tag/$Build.7z"
-)
+$Url = "https://github.com/floatingsidewal/nobsvideo/releases/download/$Tag/$Build.zip"
 
 $dir = Join-Path $PSScriptRoot $Pins[$Arch].Dir
 $dll = Join-Path $dir 'libmpv-2.dll'
+$notices = Join-Path $dir 'NOTICES-libmpv.txt'
 $stamp = Join-Path $dir 'BUILD'
-if ((Test-Path $dll) -and (Test-Path $stamp) -and ((Get-Content $stamp) -eq $Build)) {
-    Write-Host "libmpv $Build is already in $($Pins[$Arch].Dir)"
+if ((Test-Path $dll) -and (Test-Path $notices) -and (Test-Path $stamp) -and ((Get-Content $stamp) -eq $Build)) {
+    Write-Host "$Build is already in $($Pins[$Arch].Dir)"
     exit 0
 }
 New-Item -ItemType Directory -Force $dir | Out-Null
-$archive = Join-Path $dir "$Build.7z"
+$archive = Join-Path $dir "$Build.zip"
 if (-not ((Test-Path $archive) -and (Get-FileHash $archive).Hash -eq $Sha256)) {
-    $ok = $false
-    foreach ($u in $Urls) {
-        try {
-            Write-Host "Downloading $u"
-            Invoke-WebRequest $u -OutFile $archive
-            $ok = $true
-            break
-        } catch {
-            Write-Host "  not available ($($_.Exception.Message))"
-        }
-    }
-    if (-not $ok) { throw "Could not download $Build. Pick a current build from shinchiro/mpv-winbuild-cmake and update this script." }
+    Write-Host "Downloading $Url"
+    Invoke-WebRequest $Url -OutFile $archive
 }
 $hash = (Get-FileHash $archive).Hash
-if ($hash -ne $Sha256) { throw "Hash mismatch for $Build.7z: got $hash" }
-
-if (Get-Command 7z -ErrorAction SilentlyContinue) {
-    7z x -y "-o$dir" $archive libmpv-2.dll include | Out-Null
-} else {
-    tar -xf $archive -C $dir
-}
-if (-not (Test-Path $dll)) { throw "libmpv-2.dll missing after extracting $Build.7z" }
+if ($hash -ne $Sha256) { throw "Hash mismatch for $Build.zip: got $hash" }
+Expand-Archive $archive $dir -Force
+foreach ($f in $dll, $notices) { if (-not (Test-Path $f)) { throw "$f missing after extracting $Build.zip" } }
 
 # Make sure the DLL is for the machine we asked for (PE header machine field).
 $bytes = [IO.File]::ReadAllBytes($dll)

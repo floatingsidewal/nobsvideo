@@ -1,17 +1,15 @@
 # The files that travel together. build.ps1 puts them in the zip and "Register
 # locally" copies them (src/register.rs), both from this list.
-#   optional  left out without failing when the build has none. The Vulkan loader
-#             is built on GitHub Actions only, so a local build usually lacks it.
 #   licence   not needed to run. The zip must have it; registering copies it if
 #             it is there.
 
 # Needed to run:
 nbv.exe
 libmpv-2.dll
-vulkan-1.dll optional
 
 # Licence files, which belong wherever the files above go:
 LICENSE licence
 THIRD-PARTY.md licence
 LICENSE-GPL-3.0.txt licence
-LICENSE-vulkan-loader.txt licence optional
+NOTICES-libmpv.txt licence
+NOTICES-nbv.txt licence

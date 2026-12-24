@@ -46,8 +46,7 @@ mod win {
     /// A file that goes wherever nbv goes.
     struct RuntimeFile {
         name: &'static str,
-        /// nbv can't run without it, and every build has it.
-        required: bool,
+        /// Not needed to run.
         licence: bool,
     }
 
@@ -60,13 +59,11 @@ mod win {
             .map(|l| {
                 let mut words = l.split_whitespace();
                 let name = words.next().unwrap_or_default();
-                let tags: Vec<&str> = words.collect();
-                let licence = tags.contains(&"licence");
-                RuntimeFile { name, required: !licence && !tags.contains(&"optional"), licence }
+                RuntimeFile { name, licence: words.any(|w| w == "licence") }
             })
     }
 
-    /// Copies a downloaded nbv, its DLLs and licences into the user's Programs folder. A
+    /// Copies a downloaded nbv, its DLL and licences into the user's Programs folder. A
     /// winget copy is used where it is, so `winget upgrade` keeps it current.
     fn install() -> Result<PathBuf> {
         let src_dir = mpv::exe_dir();
@@ -86,13 +83,13 @@ mod win {
     /// Copies the runtime files, keeping any previous copy as `.old`. Checks they
     /// are all there first, so a broken folder never replaces a working copy.
     fn copy_runtime_files(src_dir: &Path, dir: &Path) -> Result<()> {
-        for RuntimeFile { name, required, .. } in runtime_files() {
-            if required && !src_dir.join(name).exists() {
+        for RuntimeFile { name, licence } in runtime_files() {
+            if !licence && !src_dir.join(name).exists() {
                 bail!("{name} is missing from {}", src_dir.display());
             }
         }
         std::fs::create_dir_all(dir)?;
-        for RuntimeFile { name, licence, .. } in runtime_files() {
+        for RuntimeFile { name, licence } in runtime_files() {
             let (from, to) = (src_dir.join(name), dir.join(name));
             if !from.exists() {
                 continue;
@@ -242,9 +239,8 @@ mod win {
 
         #[test]
         fn list_says_what_nbv_needs_to_run() {
-            let to_run: Vec<_> = runtime_files().filter(|f| !f.licence).map(|f| (f.name, f.required)).collect();
-            assert_eq!(to_run, [("nbv.exe", true), (mpv::lib_name(), true), ("vulkan-1.dll", false)]);
-            assert!(runtime_files().filter(|f| f.licence).all(|f| !f.required));
+            let to_run: Vec<_> = runtime_files().filter(|f| !f.licence).map(|f| f.name).collect();
+            assert_eq!(to_run, ["nbv.exe", mpv::lib_name()]);
         }
 
         #[test]
@@ -259,11 +255,11 @@ mod win {
                 [
                     "LICENSE",
                     "LICENSE-GPL-3.0.txt",
-                    "LICENSE-vulkan-loader.txt",
+                    "NOTICES-libmpv.txt",
+                    "NOTICES-nbv.txt",
                     "THIRD-PARTY.md",
                     "libmpv-2.dll",
-                    "nbv.exe",
-                    "vulkan-1.dll"
+                    "nbv.exe"
                 ]
             );
             for f in all {
@@ -273,9 +269,9 @@ mod win {
         }
 
         #[test]
-        fn registering_works_without_a_bundled_vulkan_loader() {
-            let src = folder("novk", "src", &["nbv.exe", "libmpv-2.dll", "LICENSE"], "new");
-            let dst = folder("novk", "dst", &["nbv.exe", "LICENSE"], "previous");
+        fn registering_works_without_every_licence_file() {
+            let src = folder("fewer", "src", &["nbv.exe", "libmpv-2.dll", "LICENSE"], "new");
+            let dst = folder("fewer", "dst", &["nbv.exe", "LICENSE"], "previous");
             copy_runtime_files(&src, &dst).unwrap();
             assert_eq!(names(&dst), ["LICENSE", "libmpv-2.dll", "nbv.exe", "nbv.exe.old"]);
             assert_eq!(std::fs::read_to_string(dst.join("LICENSE")).unwrap(), "LICENSE new");

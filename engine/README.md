@@ -38,11 +38,12 @@ still play).
 |---|---|
 | `libmpv-source` | Every source and script, ready to build |
 | `libmpv-x64`, `libmpv-arm64` | The DLL, `libraries.json`, the library table, `NOTICES-libmpv.txt`, and the SHA-256 of the source archive it was built from |
-| `verify-x64`, `verify-arm64` | Exports and pictures from the checks, and the notices for the Rust libraries in `nbv.exe` |
+| `verify-x64`, `verify-arm64` | Exports and pictures from the checks |
 
 ## How it is checked
 
-[verify.py](verify.py) compares the DLL with the one it replaces: the same mpv
+[verify.py](verify.py) compares the DLL with the ready-made one that NoBSVideo 0.1.x
+shipped: the same mpv
 functions, no file needed that isn't part of Windows, every frame of about 40
 clips identical, all exports, subtitles, start-up time, and drawing in a window on
 a machine with no GPU. Then the app's own tests run against it.
@@ -64,4 +65,6 @@ bash engine/build-mpv.sh x64 work
 ## Moving to a newer version
 
 Change the commit or hash in `engine.json`, run
-`python3 engine/notices.py table > engine/LIBRARIES.md`, and push.
+`python3 engine/notices.py table > engine/LIBRARIES.md`, and push to a branch whose
+name starts with `libmpv-`. Then publish the result as [RELEASING.md](../RELEASING.md)
+says.

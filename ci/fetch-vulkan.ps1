@@ -1,20 +1,18 @@
 # Builds the Khronos Vulkan loader (vulkan-1.dll, Apache-2.0) from a pinned
-# commit into vendor\vulkan-<arch>. libmpv-2.dll imports vulkan-1.dll, which
-# Windows gets from GPU drivers, not from Windows itself, so a PC with no
-# graphics driver (a VM, winget's validation machine) would not load libmpv.
-# It ships next to libmpv-2.dll, so libmpv's import always finds it; it is the
-# generic loader and still finds the installed graphics driver.
-# It is built only on GitHub's runners (build.ps1 -Vulkan in CI and release),
-# never on a developer's PC. Needs git, Python and the VS C++ build tools.
+# commit into vendor\vulkan-<arch>. Only the old libmpv that reference-engine.ps1
+# fetches needs it; NoBSVideo's own engine doesn't use Vulkan, and nothing built
+# here is shipped. It is built only on GitHub's runners, never on a developer's PC.
+# Needs git, Python and the VS C++ build tools.
 param([ValidateSet('x64', 'arm64')][string]$Arch = 'x64')
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
-if (-not $env:GITHUB_ACTIONS) { throw 'The Vulkan loader is built on GitHub Actions only; take vulkan-1.dll from a CI or release build.' }
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+if (-not $env:GITHUB_ACTIONS) { throw 'The Vulkan loader is built on GitHub Actions only.' }
 
 $Tag = 'v1.4.370'
 $Commit = '6e44707543b06978419e7e702f32aed9f6928b0f'
 
-$out = Join-Path $PSScriptRoot "vendor\vulkan-$Arch"
+$out = Join-Path $root "vendor\vulkan-$Arch"
 $dll = Join-Path $out 'vulkan-1.dll'
 $stamp = Join-Path $out 'BUILD'
 if ((Test-Path $dll) -and (Test-Path $stamp) -and ((Get-Content $stamp) -eq $Commit)) {
@@ -30,7 +28,7 @@ if (-not $cmake) {
 }
 if (-not (Test-Path $cmake)) { throw 'CMake not found. Install the VS 2022 C++ build tools.' }
 
-$src = Join-Path $PSScriptRoot 'vendor\Vulkan-Loader'
+$src = Join-Path $root 'vendor\Vulkan-Loader'
 if (-not (Test-Path "$src\.git")) {
     git clone --quiet https://github.com/KhronosGroup/Vulkan-Loader.git $src
     if ($LASTEXITCODE) { throw 'git clone failed' }

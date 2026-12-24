@@ -3,31 +3,21 @@
 #  - with a clip, video really plays, drawn with the CPU;
 #  - started with no file, as winget's validation does, it keeps running with
 #    no error dialog;
-#  - both times libmpv-2.dll and vulkan-1.dll are the copies shipped next to
-#    nbv.exe (a runner's own System32 vulkan-1.dll must not be what works).
+#  - both times libmpv-2.dll is the copy shipped next to nbv.exe, and
+#    vulkan-1.dll, which many PCs don't have, is neither shipped nor loaded.
 # Run from the repo root after build.ps1: pwsh ci/play-without-gpu.ps1 -Arch x64
 # Also runs in Windows PowerShell 5.1 (Windows Sandbox has nothing newer).
-# -NoVulkan is for a libmpv that does not use Vulkan: then vulkan-1.dll must be
-# neither shipped nor loaded.
-param([Parameter(Mandatory = $true)][ValidateSet('x64', 'arm64')][string]$Arch, [switch]$NoVulkan)
+param([Parameter(Mandatory = $true)][ValidateSet('x64', 'arm64')][string]$Arch)
 $ErrorActionPreference = 'Stop'
 $dist = (Resolve-Path "dist\$Arch\nbv").Path
 $nbv = Join-Path $dist 'nbv.exe'
 $tmp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $clip = Join-Path $tmp 'clip.mp4'
-if ($NoVulkan -and (Test-Path (Join-Path $dist 'vulkan-1.dll'))) { throw "$dist has a vulkan-1.dll" }
-foreach ($f in @('libmpv-2.dll') + @(if (-not $NoVulkan) { 'vulkan-1.dll' })) {
-    if (-not (Test-Path (Join-Path $dist $f))) { throw "$dist has no $f; build with -Vulkan" }
-}
-Write-Host "Runner has its own vulkan-1.dll: $(Test-Path "$env:SystemRoot\System32\vulkan-1.dll")"
+if (-not (Test-Path (Join-Path $dist 'libmpv-2.dll'))) { throw "$dist has no libmpv-2.dll" }
+if (Test-Path (Join-Path $dist 'vulkan-1.dll')) { throw "$dist has a vulkan-1.dll" }
 
-function Assert-Shipped([string]$what, [string]$path) {
-    if ($NoVulkan) {
-        if ($path) { throw "${what}: vulkan-1.dll was loaded from $path" }
-        return
-    }
-    if (-not $path) { throw "${what}: vulkan-1.dll was not loaded" }
-    if ((Split-Path $path -Parent).TrimEnd('\') -ne $dist.TrimEnd('\')) { throw "${what}: vulkan-1.dll came from $path, not from $dist" }
+function Assert-NoVulkan([string]$what, [string]$path) {
+    if ($path) { throw "${what}: vulkan-1.dll was loaded from $path" }
 }
 
 & $nbv --sample $clip | Out-Host
@@ -50,7 +40,7 @@ if ($r.has_video -ne 'true') { throw 'play: no video track was decoded' }
 if ($r.drawing -ne 'cpu') { throw "play: expected CPU drawing on a machine with no GPU, got $($r.drawing)" }
 if ([int]$r.cpu_frames -lt 2) { throw "play: only $($r.cpu_frames) video frames were drawn" }
 if ([double]$r.position -le 0) { throw 'play: playback did not advance' }
-Assert-Shipped 'play' $r.vulkan
+Assert-NoVulkan 'play' $r.vulkan
 
 # 2. Start with no file, as winget's validation does, and leave it running.
 Add-Type @'
@@ -91,9 +81,10 @@ try {
     $mods | ForEach-Object { Write-Host "start: loaded $($_.FileName)" }
     $mpv = $mods | Where-Object ModuleName -eq 'libmpv-2.dll'
     if (-not $mpv) { throw 'start: libmpv-2.dll is not loaded' }
-    Assert-Shipped 'start' ($mods | Where-Object ModuleName -eq 'vulkan-1.dll').FileName
+    if ((Split-Path $mpv.FileName -Parent).TrimEnd('\') -ne $dist.TrimEnd('\')) { throw "start: libmpv-2.dll came from $($mpv.FileName), not from $dist" }
+    Assert-NoVulkan 'start' ($mods | Where-Object ModuleName -eq 'vulkan-1.dll').FileName
 } finally {
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
     [void]$p.WaitForExit(15000)
 }
-Write-Host "nbv plays without a GPU, using the libmpv$(if (-not $NoVulkan) { ' and Vulkan loader' }) it ships."
+Write-Host 'nbv plays without a GPU, using the libmpv it ships.'

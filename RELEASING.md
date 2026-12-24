@@ -45,19 +45,28 @@ release opens the winget pull request by itself, with both installers.
 
 ## libmpv
 
-`fetch-mpv.ps1` pins one libmpv build per architecture (x86_64 and aarch64,
-from the same shinchiro release) by name and SHA-256, and checks that each DLL
-is built for the right machine. It downloads from a `libmpv-<tag>` release in
-this repository first and from shinchiro/mpv-winbuild-cmake second, because
-shinchiro removes old builds. When moving to a new build, upload both `.7z`
-files to a `libmpv-<tag>` release here:
+`fetch-mpv.ps1` pins one libmpv build per architecture by SHA-256, and checks
+that each DLL is built for the right machine. The builds are ours, made from
+pinned sources by [libmpv.yml](.github/workflows/libmpv.yml); see
+[engine/README.md](engine/README.md). They are published as a `libmpv-<date>`
+pre-release, always together with the source archive they were built from: the
+GPL requires that source for as long as a NoBSVideo release ships the DLL, so
+don't delete one that a release uses.
 
-```
-gh release create libmpv-20261204 \
-  vendor/mpv/mpv-dev-x86_64-20261204-git-97f1d50712.7z \
-  vendor/mpv-arm64/mpv-dev-aarch64-20261204-git-97f1d50712.7z \
-  --title "libmpv 20261204 (build input)" --notes "Pinned libmpv used to build NoBSVideo. Not an app release." --prerelease
-```
+To move to a newer one:
+
+1. Change `engine/engine.json` on a branch whose name starts with `libmpv-`, and
+   push it. The workflow builds both DLLs and compares them with the old ones.
+2. From that run, download `libmpv-x64`, `libmpv-arm64` and `libmpv-source`.
+   Check that `SOURCE.sha256` in both matches the source archive. Add
+   `packaging/LICENSE-GPL-3.0.txt` to each folder and zip its contents as
+   `libmpv-<date>-<arch>.zip`; name the source `libmpv-<date>-source.tar.xz`.
+3. Publish all three, plus `SHA256SUMS.txt`, on the commit that was built:
+   `gh release create libmpv-<date> <files> --target <commit> --prerelease`.
+4. Put the new tag and hashes in `fetch-mpv.ps1`, and the new tag, table and
+   commit in `THIRD-PARTY.md`.
+5. Play a video on a real PC: GitHub's machines have no GPU, so hardware
+   decoding isn't covered.
 
 ## Local builds
 

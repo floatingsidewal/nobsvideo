@@ -56,12 +56,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/cache@v4
-        with:
-          path: vendor/vulkan-${{ matrix.arch }}
-          key: vulkan-${{ matrix.arch }}-${{ hashFiles('fetch-vulkan.ps1') }}
       - shell: pwsh
-        run: ./build.ps1 -Arch ${{ matrix.arch }} -Test -Vulkan
+        run: ./build.ps1 -Arch ${{ matrix.arch }} -Test
       - name: Video plays without a GPU
         shell: pwsh
         run: ./ci/play-without-gpu.ps1 -Arch ${{ matrix.arch }}

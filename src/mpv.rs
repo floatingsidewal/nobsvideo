@@ -143,8 +143,6 @@ fn load() -> std::result::Result<Api, String> {
             libloading::Library::new(lib_name())
         }
     };
-    // libmpv imports vulkan-1.dll, which comes with GPU drivers, not with
-    // Windows; the copy shipped next to it covers PCs that have none.
     let lib = open().map_err(|e| load_error(&local, &e))?;
     macro_rules! sym {
         ($name:literal) => {
@@ -173,7 +171,8 @@ fn load() -> std::result::Result<Api, String> {
     })
 }
 
-/// Where the vulkan-1.dll in use was loaded from, if it is loaded.
+/// Where vulkan-1.dll was loaded from, if it is loaded. Our libmpv must not need
+/// it: it comes with GPU drivers, not with Windows.
 #[cfg(windows)]
 pub fn loaded_vulkan() -> Option<String> {
     use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
@@ -196,11 +195,6 @@ fn load_error(local: &std::path::Path, e: &libloading::Error) -> String {
     }
     #[cfg(not(windows))]
     let _ = local;
-    #[cfg(windows)]
-    if unsafe { libloading::Library::new("vulkan-1.dll") }.is_err() {
-        return "vulkan-1.dll, which the video engine needs, is missing. It belongs next to nbv.exe; reinstall NoBSVideo."
-            .into();
-    }
     format!("{} could not be loaded ({e}).", lib_name())
 }
 

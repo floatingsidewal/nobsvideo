@@ -122,8 +122,7 @@ read nearly everything anyone has ever recorded. Those two projects are decades 
 patient work by a lot of people, given away. Thank you.
 
 Thank you to [shinchiro](https://github.com/shinchiro/mpv-winbuild-cmake), whose builds
-of mpv for Windows this app ships, to the Khronos Group for the
-[Vulkan loader](https://github.com/KhronosGroup/Vulkan-Loader), and to
+of mpv for Windows this app started out on, and to
 [egui](https://github.com/emilk/egui) for the window.
 
 And thank you to [PowerToys](https://github.com/microsoft/PowerToys). Pressing a key to
@@ -237,7 +236,7 @@ sending you off to find codecs.
 
 ## Build
 
-Needs Rust (MSVC toolchain) and the VS 2022 C++ Build Tools.
+Needs Rust (MSVC toolchain), the VS 2022 C++ Build Tools and Python 3.
 
 ```
 pwsh ./build.ps1              # dist\NoBSVideo-<version>-windows-<arch>.zip for this PC
@@ -246,12 +245,11 @@ pwsh ./build.ps1 -Arch arm64  # Windows on ARM (from x64, needs the VS ARM64 bui
 ```
 
 The build downloads a pinned libmpv and checks its SHA-256 (see
-[fetch-mpv.ps1](fetch-mpv.ps1)). `vulkan-1.dll` is built from source in GitHub Actions, so
-a build on your own PC goes without it unless you add it. Releases are built by GitHub
-Actions; see [RELEASING.md](RELEASING.md).
+[fetch-mpv.ps1](fetch-mpv.ps1)). That libmpv is built from source in this repository's
+GitHub Actions; see [engine](engine/README.md). Releases are built there too; see
+[RELEASING.md](RELEASING.md).
 
 ## Licence
 
 My code is [MIT](LICENSE). The bundled libmpv is GPL version 3 or later, so the download
-as a whole is distributed under that licence. The Vulkan loader is Apache-2.0. Details are
-in [THIRD-PARTY.md](THIRD-PARTY.md).
+as a whole is distributed under that licence. Details are in [THIRD-PARTY.md](THIRD-PARTY.md).

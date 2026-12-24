@@ -5,7 +5,7 @@ name: libmpv
 on:
   workflow_dispatch:
   push:
-    branches: [libmpv-build]
+    branches: ['libmpv-**']
     paths: ['engine/**', '.github/workflows/libmpv.yml', 'packaging/crate-notices.py', 'ci/**']
 
 permissions:
@@ -113,7 +113,7 @@ jobs:
             work/build-${{ matrix.arch }}/*/meson-logs/meson-log.txt
           if-no-files-found: ignore
 
-  # Compares it with the DLL shipped today, then runs the app's own tests on it.
+  # Compares it with the ready-made DLL that 0.1.x shipped, then runs the app's own tests on it.
   verify:
     needs: build
     timeout-minutes: 60
@@ -142,29 +142,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - name: Get today's DLL and the Vulkan loader it needs
+      - name: Get the DLL to compare with
         shell: pwsh
-        run: |
-          ./fetch-mpv.ps1 -Arch ${{ matrix.arch }}
-          New-Item -ItemType Directory old | Out-Null
-          Copy-Item ${{ matrix.vendor }}/libmpv-2.dll old
-          if (-not (Test-Path "$env:SystemRoot\System32\vulkan-1.dll")) { ./fetch-vulkan.ps1 -Arch ${{ matrix.arch }}; Copy-Item vendor/vulkan-${{ matrix.arch }}/vulkan-1.dll old }
-      - name: Compare the new DLL with today's
+        run: ./ci/reference-engine.ps1 -Arch ${{ matrix.arch }}
+      - name: Compare the new DLL with it
         shell: pwsh
         run: python engine/verify.py old/libmpv-2.dll new/libmpv-2.dll verify --window
       - name: The app's own tests and build, with the new DLL
         if: always()
         shell: pwsh
         run: |
-          Copy-Item -Force new/libmpv-2.dll ${{ matrix.vendor }}/libmpv-2.dll
+          ./fetch-mpv.ps1 -Arch ${{ matrix.arch }}
+          Copy-Item -Force new/* ${{ matrix.vendor }}/
           ./build.ps1 -Arch ${{ matrix.arch }} -Test
-      - name: Video plays without a GPU, and without vulkan-1.dll
+      - name: Video plays without a GPU
         if: always()
         shell: pwsh
-        run: ./ci/play-without-gpu.ps1 -Arch ${{ matrix.arch }} -NoVulkan
-      - name: Notices for the Rust libraries in nbv.exe
-        shell: pwsh
-        run: python packaging/crate-notices.py ${{ matrix.target }} verify/NOTICES-nbv.txt
+        run: ./ci/play-without-gpu.ps1 -Arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -172,6 +166,5 @@ jobs:
           path: |
             verify/*.png
             verify/export-*
-            verify/NOTICES-nbv.txt
             ${{ runner.temp }}/window*.png*
           if-no-files-found: ignore
